@@ -47,3 +47,19 @@ confirm it, and set `"verified": true` in `data/examples.js`. Verified examples
 are kept on the next run. Chart patterns and support/resistance are found by
 `scripts/chart_finders.py` (tolerances in its `RULES`). Indicator examples are not auto-detected yet.
 Use `--only candles` or `--only charts` to refresh one group and keep the other.
+
+## Practice on real charts
+The Practice page (`#practice`) has modes that use **real NSE prices** bundled in `data/market/`:
+Nifty, Bank Nifty and Nifty 50 stocks, daily (about 6 years) and hourly (about 2 years, Yahoo's limit).
+The stock and date stay hidden until you answer. Each mode lives in `js/practice/<mode>.js`
+and saves through `MP.store` only.
+
+Refresh the data (needs Yahoo Finance access):
+
+    pip install yfinance
+    python scripts/build_market_data.py            # all symbols, about a minute
+    python scripts/build_market_data.py --symbols RELIANCE NIFTY
+
+Each symbol file also lists the pattern events found by the same rules as the lessons
+(`scripts/patterns.py`, `scripts/chart_finders.py`). On hourly charts the prior-trend test uses
+a 2% move over 8 candles instead of 5%, because 5% in 8 hours almost never happens; every other rule is the same.

@@ -345,7 +345,8 @@
   }
   function practicePage() {
     const d = P.all();
-    return '<article class="topic"><h1>Practice</h1><p class="lead">Ten random charts from every pattern topic. Pick a game.' + (d.bestGame ? ' Your best so far: ' + d.bestGame + '/10.' : '') + '</p>' +
+    return '<article class="topic"><h1>Practice</h1>' + (MP.practice ? MP.practice.hubHtml() : '') +
+      '<h2>Quick games on the lesson diagrams</h2><p class="muted">Ten drawn charts from every pattern topic. Pick a game.' + (d.bestGame ? ' Your best so far: ' + d.bestGame + '/10.' : '') + '</p>' +
       '<div class="modes"><button class="mode" data-mode="name"><b>Name that pattern</b><span>See a chart, pick the pattern.</span></button>' +
       '<button class="mode" data-mode="count"><b>Does it count?</b><span>Real pattern or look-alike? Decide with the rules.</span></button></div><div id="game"></div></article>';
   }
