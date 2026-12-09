@@ -13,6 +13,7 @@
      height:    price pane height (default 260)
      padR:      right margin for labels (default 150)
      axis:      true to print prices on the grid lines
+     lineOnly:  true to skip drawing candles (for a plain line chart via overlays)
      dim:       [from, to] candles drawn faded (e.g. the future after a reveal)
    The <svg> carries data-geo (JSON) so clicks can be turned into candle
    index and price: i = (x - padL) / slot - 0.5, price = hi - (y - padT) / H1 * (hi - lo). */
@@ -99,7 +100,7 @@ MP.chart = function (spec) {
 
   // candles
   const dim = spec.dim || [Infinity, -1];
-  cs.forEach(function (c, i) {
+  if (!spec.lineOnly) cs.forEach(function (c, i) {
     const col = c.c > c.o ? K.up : c.c < c.o ? K.down : K.flat;
     const top = y(Math.max(c.o, c.c)), bot = y(Math.min(c.o, c.c));
     if (i === dim[0]) svg.push('<g opacity="0.45">');

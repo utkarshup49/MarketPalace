@@ -122,7 +122,7 @@ window.MP = window.MP || {};
     const p = pt.matrixTransform(svgEl.getScreenCTM().inverse());
     return { i: Math.round((p.x - g.padL) / g.slot - 0.5), price: g.hi - (p.y - g.padT) / g.H1 * (g.hi - g.lo), x: p.x, y: p.y, geo: g };
   }
-  function money(x) { return '₹' + Math.round(x).toLocaleString('en-IN'); }
+  function money(x) { return (x < 0 ? '-₹' : '₹') + Math.abs(Math.round(x)).toLocaleString('en-IN'); }
   function px(x) { return x >= 1000 ? x.toLocaleString('en-IN', { maximumFractionDigits: 1 }) : x.toFixed(2); }
   function seeded(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return MP.rng(Math.abs(h) || 7); }
 
