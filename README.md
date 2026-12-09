@@ -21,6 +21,24 @@ where Varsity is silent. Differences are called out on each page.
 - Dark mode (the ☾/☀ button: auto, then dark or light) and an installable offline app (`manifest.webmanifest`, `sw.js`).
 - All saved data goes through `js/store.js` (`MP.store`), the single place device sync plugs into. Answers go through `MP.track.answer` (`js/track.js`).
 - Extra pages live in `js/pages/*.js` and register with `MP.page({ id, title, nav, render })`.
+- Progress is stored in the browser (`js/store.js`) and works offline. Sign in with Google to sync it across devices (see below).
+
+## Sync across devices (Google sign-in)
+`js/sync.js` uses Firebase Auth (Google) and Firestore, both free on Firebase's Spark plan.
+The site keeps working offline; when signed in, changes are pushed a moment later and other devices' changes
+are merged in live. Merge rules: XP is counted per device and added up, ticks/badges/revision dates are combined,
+best scores take the higher number. Sign-in only appears once `js/firebase-config.js` has a config.
+
+One-time setup (Firebase console, https://console.firebase.google.com):
+1. Create a project (Analytics not needed).
+2. Build → Authentication → Get started → Sign-in method → Google → Enable → pick a support email → Save.
+3. Authentication → Settings → Authorized domains → Add domain → `utkarshup49.github.io`.
+4. Build → Firestore Database → Create database → Standard edition, a nearby location (e.g. Mumbai asia-south1) → production mode → Create.
+5. Firestore → Rules → paste `firestore.rules` from this repo → Publish.
+6. Project settings (gear) → General → Your apps → Web (`</>`) → register the app (no Hosting) → copy the `firebaseConfig` values into `js/firebase-config.js`.
+
+The web config is public by design (it identifies the project; the Firestore rules protect the data), so it is fine to commit.
+Sign-in needs http(s): use GitHub Pages or `python3 -m http.server` (localhost is authorized by default), not `file://`.
 
 ## Run it
 No build step. Open `index.html` in a browser, or serve the folder:
@@ -31,6 +49,7 @@ No build step. Open `index.html` in a browser, or serve the folder:
 Push this folder to a repo, then Settings → Pages → Deploy from branch → `main` / root.
 
 ## Files
+- `js/store.js` – the one place data is saved; `js/sync.js` + `js/firebase-config.js` – Google sign-in sync; `firestore.rules` – cloud security rules
 - `js/content/*.js` – all lesson text and diagram definitions (edit here)
 - `js/chart.js` – SVG candlestick renderer; `js/indicators.js` – SMA/EMA/RSI/MACD/Bollinger maths
 - `data/examples.js` – real chart examples (empty until you run the finder)
