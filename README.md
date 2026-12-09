@@ -23,6 +23,17 @@ where Varsity is silent. Differences are called out on each page.
 - Extra pages live in `js/pages/*.js` and register with `MP.page({ id, title, nav, render })`.
 - Progress is stored in the browser (`js/store.js`) and works offline. Sign in with Google to sync it across devices (see below).
 
+## Paper trading (`trade.html`)
+A separate space, switched with **Learn | Trade** in the header. Fake money, real rules:
+multiple accounts (India: NSE cash, F&O, MCX; crypto spot and perpetuals; US stocks), any starting
+balance, add or withdraw funds, real charges, intraday square-off, F&O lots and expiries, crypto
+leverage with liquidation and funding. Every market order's fill price can be typed in.
+Stats: hit ratio, average R, expectancy, payoff, profit factor, drawdown, by market/strategy/tag.
+- Code: `js/trade/` (rules, engine, feeds, data, stats, ui, ticket, pages), `css/trade.css`.
+- Data: one store doc `ptrade`, an append-only event log (merged across devices in `js/sync.js`).
+- Prices: Binance from the browser; Yahoo/NSE through `worker/price-proxy.js` (setup: `docs/price-proxy-setup.md`).
+- Plan and rules: `docs/paper-trading-plan.md`. Tests: `node scripts/test_trade.js`.
+
 ## Sync across devices (Google sign-in)
 `js/sync.js` uses Firebase Auth (Google) and Firestore, both free on Firebase's Spark plan.
 The site keeps working offline; when signed in, changes are pushed a moment later and other devices' changes

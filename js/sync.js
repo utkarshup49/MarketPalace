@@ -12,6 +12,7 @@
    - Best scores and other counters: the higher number. [right, total] pairs: higher of each.
    - Dates such as "last dismissed": the later date.
    - mistakes: one entry per key; the copy with more activity (times + reviews) wins.
+   - ptrade (paper trading): every device's trades are kept (event log union).
    - Any other doc (settings, risk calculator inputs): the latest change wins.
    Limits: un-ticking a step or deleting a mistake can come back if another
    device still has it. */
@@ -111,7 +112,21 @@ window.MP = window.MP || {};
   /* Whole cloud payload {docs: {...}}: merge doc by doc. */
   /* Docs that collect history are combined; any other doc (settings, the
      risk calculator's inputs, ...) is a plain setting: the latest change wins. */
-  const COMBINE = { progress: mergeProgress, answers: mergeAny, mistakes: mergeAny };
+  /* Paper trading (js/trade/engine.js): accounts, notes and settings by their own
+     stamps; events are an append-only log, so both devices' events are kept. */
+  function newer(x, y) { return !x ? y : !y ? x : (y.stamp || 0) > (x.stamp || 0) ? y : x; }
+  function mergeTrade(a, b) {
+    const out = { v: 1, accounts: {}, notes: {}, events: [], settings: newer(a.settings, b.settings) || {} };
+    ['accounts', 'notes'].forEach(function (f) {
+      const x = a[f] || {}, y = b[f] || {};
+      Object.keys(x).concat(Object.keys(y)).forEach(function (k) { out[f][k] = newer(x[k], y[k]); });
+    });
+    const seen = {};
+    (a.events || []).concat(b.events || []).forEach(function (e) { if (e && !seen[e.id]) { seen[e.id] = 1; out.events.push(e); } });
+    out.events.sort(function (x, y) { return x.t - y.t || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0); });
+    return out;
+  }
+  const COMBINE = { progress: mergeProgress, answers: mergeAny, mistakes: mergeAny, ptrade: mergeTrade };
   function merge(a, b) {
     const da = (a && a.docs) || {}, db = (b && b.docs) || {}, docs = {};
     const sa = (a && a.stamps) || {}, sb = (b && b.stamps) || {}, stamps = {};
