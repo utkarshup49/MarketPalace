@@ -9,6 +9,12 @@ chart examples.
 Rules follow Zerodha Varsity module 2 first; Nison, Murphy, Bulkowski and Wilder
 where Varsity is silent. Differences are called out on each page.
 
+Patterns Varsity does not cover live in `js/content/candles-more.js` (tweezers, three white
+soldiers / black crows, three inside and outside, kicker, rising/falling three methods) and
+`js/content/chart-more.js` (cup and handle, triple top and bottom, rectangle). Their rules come
+from Nison, Morris, Bulkowski (including his test results, which sometimes disagree with the
+textbook), O'Neil and StockCharts, and each page says which source a rule comes from.
+
 ## Learning features
 - Every topic is open at any time. Each is split into short steps with "Got it" ticks.
 - Checkpoints: a "spot the variations" drill and a quiz on each topic, plus a Practice page with mixed chart games.
@@ -80,7 +86,10 @@ Each example is saved as "unchecked". Open it on TradingView (the page links it)
 confirm it, and set `"verified": true` in `data/examples.js`. Verified examples
 are kept on the next run. Chart patterns and support/resistance are found by
 `scripts/chart_finders.py` (tolerances in its `RULES`). Indicator examples are not auto-detected yet.
-Use `--only candles` or `--only charts` to refresh one group and keep the other.
+Use `--only candles` or `--only charts` to refresh one group and keep the other, or
+`--topics id1 id2` to refresh only some topics. `--from-market` uses the bundled practice prices
+in `data/market/` instead of downloading (the kicker is so rare on daily charts that it also
+looks at the hourly files).
 
 ## Practice on real charts
 The Practice page (`#practice`) has modes that use **real NSE prices** bundled in `data/market/`:
@@ -93,6 +102,10 @@ Refresh the data (needs Yahoo Finance access):
     pip install yfinance
     python scripts/build_market_data.py            # all symbols, about a minute
     python scripts/build_market_data.py --symbols RELIANCE NIFTY
+
+After adding a pattern, add its events without downloading anything:
+
+    python scripts/build_market_data.py --from-bundle --topics tweezer cup-handle
 
 Each symbol file also lists the pattern events found by the same rules as the lessons
 (`scripts/patterns.py`, `scripts/chart_finders.py`). On hourly charts the prior-trend test uses

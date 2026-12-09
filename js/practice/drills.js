@@ -16,7 +16,8 @@
       vavg: PR.sma(f.cs.map(function (c) { return c.v; }), 10) };
     return f._ind;
   }
-  const REVERSALS = ['hammer', 'hanging-man', 'inverted-hammer', 'shooting-star', 'engulfing', 'piercing', 'dark-cloud', 'harami', 'morning-star', 'evening-star'];
+  const REVERSALS = ['hammer', 'hanging-man', 'inverted-hammer', 'shooting-star', 'engulfing', 'piercing', 'dark-cloud', 'harami', 'morning-star', 'evening-star',
+    'tweezer', 'three-soldiers', 'three-inside', 'three-outside', 'kicker'];
 
   /* Everything the checklist and confluence drills grade, for event ev. */
   function context(f, ev) {

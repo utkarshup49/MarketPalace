@@ -16,6 +16,19 @@
       const h = ev.hlines.find(function (x) { return x.text === 'Confirmation'; });
       if (h) T.push({ title: 'Draw the confirmation line of this ' + PR.topicName(ev.p).toLowerCase(), how: 'Tap once at the ' + (ev.p === 'double-top' ? 'low between the two peaks' : 'high between the two lows') + '.', kind: 'h', answer: { price: h.price }, tol: 1.5 });
     }
+    if ((ev.p === 'triple-top' || ev.p === 'triple-bottom') && ev.hlines) {
+      const h = ev.hlines.find(function (x) { return x.text === 'Confirmation'; });
+      if (h) T.push({ title: 'Draw the confirmation line of this ' + PR.topicName(ev.p).toLowerCase(), how: 'Tap once at the ' + (ev.p === 'triple-top' ? 'LOWEST valley between the three peaks' : 'HIGHEST peak between the three lows') + '.', kind: 'h', answer: { price: h.price }, tol: 1.5 });
+    }
+    if (ev.p === 'cup-handle' && ev.hlines) {
+      const h = ev.hlines.find(function (x) { return x.text === 'Breakout level'; });
+      if (h) T.push({ title: 'Draw the breakout level of this cup and handle', how: 'Tap once at the right rim: the high where the handle started.', kind: 'h', answer: { price: h.price }, tol: 1.5 });
+    }
+    if (ev.p === 'rectangle' && ev.zones) {
+      const z = ev.zones[0];
+      T.push({ title: 'Draw the ceiling of this range', how: 'Tap once at the flat top the highs keep stopping at.', kind: 'h', answer: { price: z.hi }, tol: 1.5 });
+      T.push({ title: 'Draw the floor of this range', how: 'Tap once at the flat bottom the lows keep stopping at.', kind: 'h', answer: { price: z.lo }, tol: 1.5 });
+    }
     if ((ev.p === 'head-shoulders' || ev.p === 'inverse-head-shoulders') && ev.lines) {
       const l = ev.lines.find(function (x) { return x.text === 'Neckline'; });
       if (l) T.push({ title: 'Draw the neckline', how: 'Tap two points: the two ' + (ev.p === 'head-shoulders' ? 'lows' : 'highs') + ' on either side of the head.', kind: 'line', answer: l, tol: 2.0 });
@@ -28,7 +41,8 @@
     }
     return T;
   }
-  const IDX = function (p) { return ['support-resistance', 'double-top', 'double-bottom', 'head-shoulders', 'inverse-head-shoulders', 'triangles', 'wedges'].indexOf(p) >= 0; };
+  const IDX = function (p) { return ['support-resistance', 'double-top', 'double-bottom', 'head-shoulders', 'inverse-head-shoulders', 'triangles', 'wedges',
+    'triple-top', 'triple-bottom', 'cup-handle', 'rectangle'].indexOf(p) >= 0; };
 
   /* Price of a line at candle i. */
   function at(l, i) { return l.a[1] + (l.b[1] - l.a[1]) * (i - l.a[0]) / (l.b[0] - l.a[0] || 1); }

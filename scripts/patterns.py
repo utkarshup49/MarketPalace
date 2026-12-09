@@ -30,6 +30,22 @@ RULES = {
     # Star (morning/evening P2): body at most this share of P1's body.
     "STAR_BODY_OF_P1": 0.35,
     "AVG_LEN": 10,
+    # ---- added patterns (Nison / Bulkowski / Morris; Varsity does not cover them) ----
+    # Tweezers: the two highs (top) or lows (bottom) match within this % of price.
+    "TWEEZER_TOL_PCT": 0.1,
+    # Tweezers must be at the swing extreme: the matched high/low beats the last N candles.
+    "TWEEZER_LOOKBACK": 10,
+    # Three soldiers / crows: each closes "near the high/low": opposite shadow at most this share of the range.
+    "SOLDIER_SHADOW_OF_RANGE": 0.25,
+    # ... and each body is "tall": at least this many times the 10-candle average body.
+    "SOLDIER_BODY_X_AVG": 0.8,
+    # Soldiers after a flat base (no 5% fall): P1's low within this % of the 20-candle low.
+    "BASE_LOW_PCT": 2.0,
+    # Kicker: both candles marubozu-like (body at least this share of the range) and tall.
+    "KICK_BODY_OF_RANGE": 0.7,
+    # Three methods: middle candles' bodies at most this share of P1's body; 2 to 4 of them (3 = classic).
+    "METHODS_SMALL_OF_P1": 0.5,
+    "METHODS_COUNT": (2, 4),
 }
 
 
@@ -256,6 +272,134 @@ def inside_bar(cs, i, max_inside=4):
     return None
 
 
+# ---------------- added: two and three candles ----------------
+
+def _at_top(cs, a, level, n=None):
+    n = n or RULES["TWEEZER_LOOKBACK"]
+    seg = cs[max(0, a - n):a]
+    return bool(seg) and level >= max(k["h"] for k in seg)
+
+
+def _at_bottom(cs, a, level, n=None):
+    n = n or RULES["TWEEZER_LOOKBACK"]
+    seg = cs[max(0, a - n):a]
+    return bool(seg) and level <= min(k["l"] for k in seg)
+
+
+def tweezer(cs, i):
+    """Tweezer top / bottom (Nison): two neighbouring candles with matching highs (top, after a rise)
+    or matching lows (bottom, after a fall), at the swing extreme. Colours are not required;
+    the classic look (long candle, then an opposite-colour candle) is reported as 'classic'."""
+    if i < 1:
+        return None
+    p1, p2 = cs[i - 1], cs[i]
+    tol = RULES["TWEEZER_TOL_PCT"] / 100 * p2["c"]
+    t = prior_trend(cs, i - 1)
+    if t == "up" and abs(p1["h"] - p2["h"]) <= tol and _at_top(cs, i - 1, max(p1["h"], p2["h"])) and rng(p1) > 0 and rng(p2) > 0:
+        return {"start": i - 1, "end": i, "dir": "bearish", "stop": max(p1["h"], p2["h"]), "classic": green(p1) and red(p2)}
+    if t == "down" and abs(p1["l"] - p2["l"]) <= tol and _at_bottom(cs, i - 1, min(p1["l"], p2["l"])) and rng(p1) > 0 and rng(p2) > 0:
+        return {"start": i - 1, "end": i, "dir": "bullish", "stop": min(p1["l"], p2["l"]), "classic": red(p1) and green(p2)}
+
+
+def three_soldiers(cs, i):
+    """Three white soldiers / three black crows (Nison, Bulkowski): three tall candles of one colour,
+    each opening inside the previous body and closing near its extreme, each closing further on.
+    Soldiers: after a fall (or a flat base at the lows). Crows: after a rise."""
+    if i < 2:
+        return None
+    ks = cs[i - 2:i + 1]
+    ab = avg_body(cs, i - 2)
+    if any(body(k) < RULES["SOLDIER_BODY_X_AVG"] * ab or rng(k) == 0 for k in ks):
+        return None
+    sh = RULES["SOLDIER_SHADOW_OF_RANGE"]
+    t = prior_trend(cs, i - 2)
+    if all(green(k) for k in ks) and all(upper(k) <= sh * rng(k) for k in ks):
+        if all(ks[j]["c"] > ks[j - 1]["c"] and ks[j - 1]["o"] <= ks[j]["o"] <= ks[j - 1]["c"] for j in (1, 2)):
+            seg = cs[max(0, i - 22):i - 2]
+            base = bool(seg) and ks[0]["l"] <= min(k["l"] for k in seg) * (1 + RULES["BASE_LOW_PCT"] / 100)
+            if t == "down" or (t != "up" and base):
+                return {"start": i - 2, "end": i, "dir": "bullish", "stop": ks[0]["l"], "base": t != "down"}
+    if all(red(k) for k in ks) and all(lower(k) <= sh * rng(k) for k in ks):
+        if all(ks[j]["c"] < ks[j - 1]["c"] and ks[j - 1]["c"] <= ks[j]["o"] <= ks[j - 1]["o"] for j in (1, 2)):
+            if t == "up":
+                return {"start": i - 2, "end": i, "dir": "bearish", "stop": ks[0]["h"]}
+
+
+def three_inside(cs, i):
+    """Three inside up / down (Morris, Bulkowski): a harami, then a third candle that closes beyond P2's close
+    in the new direction. 'strong' when P3 also closes beyond P1's open."""
+    if i < 2:
+        return None
+    h = harami(cs, i - 1)
+    if not h or h.get("cross"):
+        return None
+    p1, p2, p3 = cs[i - 2], cs[i - 1], cs[i]
+    if h["dir"] == "bullish" and green(p3) and p3["c"] > p2["c"]:
+        return {"start": i - 2, "end": i, "dir": "bullish", "stop": min(p1["l"], p2["l"], p3["l"]), "strong": p3["c"] > p1["o"]}
+    if h["dir"] == "bearish" and red(p3) and p3["c"] < p2["c"]:
+        return {"start": i - 2, "end": i, "dir": "bearish", "stop": max(p1["h"], p2["h"], p3["h"]), "strong": p3["c"] < p1["o"]}
+
+
+def three_outside(cs, i):
+    """Three outside up / down (Morris, Bulkowski): an engulfing pattern, then a third candle
+    that closes beyond P2's close."""
+    if i < 2:
+        return None
+    e = engulfing(cs, i - 1)
+    if not e:
+        return None
+    p1, p2, p3 = cs[i - 2], cs[i - 1], cs[i]
+    if e["dir"] == "bullish" and p3["c"] > p2["c"]:
+        return {"start": i - 2, "end": i, "dir": "bullish", "stop": min(p1["l"], p2["l"], p3["l"])}
+    if e["dir"] == "bearish" and p3["c"] < p2["c"]:
+        return {"start": i - 2, "end": i, "dir": "bearish", "stop": max(p1["h"], p2["h"], p3["h"])}
+
+
+def kicker(cs, i):
+    """Bullish / bearish kicker ('kicking': Morris, Bulkowski, TradingView): a tall marubozu-like candle,
+    then a tall marubozu-like candle of the opposite colour that opens beyond P1's OPEN and never fills
+    that gap (bullish: P2's low stays above P1's open). No prior trend needed."""
+    if i < 1:
+        return None
+    p1, p2 = cs[i - 1], cs[i]
+    ab = avg_body(cs, i - 1)
+    if rng(p1) == 0 or rng(p2) == 0:
+        return None
+    full = RULES["KICK_BODY_OF_RANGE"]
+    if body(p1) < full * rng(p1) or body(p2) < full * rng(p2) or body(p1) < ab or body(p2) < ab:
+        return None
+    if red(p1) and green(p2) and p2["o"] > p1["o"] and p2["l"] > p1["o"]:
+        return {"start": i - 1, "end": i, "dir": "bullish", "stop": p2["l"], "fullgap": p2["l"] > p1["h"]}
+    if green(p1) and red(p2) and p2["o"] < p1["o"] and p2["h"] < p1["o"]:
+        return {"start": i - 1, "end": i, "dir": "bearish", "stop": p2["h"], "fullgap": p2["h"] < p1["l"]}
+
+
+def three_methods(cs, i):
+    """Rising / falling three methods (Nison, Bulkowski): a tall candle in the trend, 2 to 4 small candles
+    drifting against it that close inside its high-low range, then a tall candle in the trend direction
+    that closes beyond the first candle's close. 'n' is the count of small candles (3 is the classic)."""
+    lo, hi = RULES["METHODS_COUNT"]
+    for n in range(lo, hi + 1):
+        s = i - n - 1
+        if s < 1:
+            break
+        p1, mids, last = cs[s], cs[s + 1:i], cs[i]
+        if body(p1) < RULES["LONG_X_AVG"] * avg_body(cs, s) or body(last) < RULES["LONG_X_AVG"] * avg_body(cs, s):
+            continue
+        if any(body(k) > RULES["METHODS_SMALL_OF_P1"] * body(p1) for k in mids):
+            continue
+        if not all(p1["l"] <= k["c"] <= p1["h"] for k in mids):
+            continue
+        t = prior_trend(cs, s)
+        if t == "up" and green(p1) and green(last) and mids[-1]["c"] < mids[0]["o"] and last["c"] > p1["c"] \
+                and all(k["l"] >= p1["l"] for k in mids):
+            return {"start": s, "end": i, "dir": "bullish", "stop": min(k["l"] for k in cs[s:i + 1]), "n": n}
+        if t == "down" and red(p1) and red(last) and mids[-1]["c"] > mids[0]["o"] and last["c"] < p1["c"] \
+                and all(k["h"] <= p1["h"] for k in mids):
+            return {"start": s, "end": i, "dir": "bearish", "stop": max(k["h"] for k in cs[s:i + 1]), "n": n}
+    return None
+
+
 DETECTORS = {
     "marubozu": marubozu,
     "spinning-top": spinning_top,
@@ -271,6 +415,12 @@ DETECTORS = {
     "morning-star": morning_star,
     "evening-star": evening_star,
     "inside-bar": inside_bar,
+    "tweezer": tweezer,
+    "three-soldiers": three_soldiers,
+    "three-inside": three_inside,
+    "three-outside": three_outside,
+    "kicker": kicker,
+    "three-methods": three_methods,
 }
 
 

@@ -110,6 +110,53 @@ MP.QUIZ = {
     { q: 'An ascending triangle has…', a: ['Flat top, rising lows', 'Flat bottom, falling highs', 'Both lines rising'], c: 0, why: 'Horizontal resistance with rising support.' },
     { q: 'What usually happens to volume inside a triangle?', a: ['It shrinks', 'It grows', 'It stays the same'], c: 0, why: 'Volume contracts as the range narrows, then expands on the breakout.' }
   ],
+  'tweezer': [
+    { q: 'A tweezer top is two neighbouring candles with…', a: ['The same high, after a rise', 'The same close, anywhere', 'The same low, after a rise'], c: 0, why: 'Matching highs at the top of an uptrend. Matching lows after a fall make a tweezer bottom.' },
+    { q: 'Do the two candles of a tweezer need opposite colours?', a: ['Yes, always', 'No: opposite colours are the classic look, but not required'], c: 1, why: 'Nison and Bulkowski only need the matching highs or lows. Opposite colours make it more striking.' },
+    { q: 'Bulkowski tested tweezer tops. Price most often…', a: ['Reversed down, as the textbook says', 'Kept rising', 'Went sideways for a month'], c: 1, why: 'It acted as a bullish continuation 56% of the time. Use it only with resistance, another pattern and confirmation.' }
+  ],
+  'three-soldiers': [
+    { q: 'Where should each white soldier open?', a: ['Above the previous high', 'Inside the previous candle\'s body', 'Below the previous low'], c: 1, why: 'Each opens within the prior body and closes higher, near its high.' },
+    { q: 'The second and third soldiers shrink and grow long upper shadows. This is…', a: ['A stronger signal', 'An advance block: buyers are tiring', 'Three black crows'], c: 1, why: 'Nison\'s advance block warns that the rally is stalling.' },
+    { q: 'Stop loss for three white soldiers?', a: ['Below the first soldier\'s low', 'Below the third soldier\'s open', 'No stop needed'], c: 0, why: 'Below the low of the first soldier. It is far away, so trade a smaller size.' }
+  ],
+  'three-inside': [
+    { q: 'The first two candles of a three inside up form…', a: ['A bullish engulfing', 'A bullish harami', 'A morning star'], c: 1, why: 'Long red P1, small green P2 inside its body: a harami. P3 confirms it.' },
+    { q: 'Minimum rule for P3 in three inside up (Morris, Bulkowski)?', a: ['Closes above P2\'s close', 'Closes above P1\'s high', 'Any green candle'], c: 0, why: 'A green P3 closing above P2\'s close. Closing above P1\'s open as well makes it stronger.' }
+  ],
+  'three-outside': [
+    { q: 'Three outside up = ?', a: ['Bullish engulfing + a higher close', 'Harami + a higher close', 'Three green candles'], c: 0, why: 'An engulfing pattern followed by a candle that closes above P2\'s close.' },
+    { q: 'P3 closes below P2\'s close. What do you have?', a: ['Three outside up', 'An engulfing with no follow-through', 'A kicker'], c: 1, why: 'Without the higher close it is only an engulfing pattern, and its confirmation failed.' }
+  ],
+  'kicker': [
+    { q: 'In a bullish kicker, P2 opens…', a: ['Below P1\'s close', 'Above P1\'s open, and the gap is not filled', 'At P1\'s midpoint'], c: 1, why: 'A gap above P1\'s open that holds all session, on a tall green near-marubozu.' },
+    { q: 'Does a kicker need a prior trend?', a: ['Yes, a 5% move', 'No'], c: 1, why: 'Bulkowski and TradingView: no prior trend required.' },
+    { q: 'What did Bulkowski\'s large test find for the bullish kicker?', a: ['The best pattern of all', 'Rare and close to random (53%)', 'Always fails'], c: 1, why: 'Rank 100 of 103 by frequency, 53% reversal rate. Popular articles oversell it.' }
+  ],
+  'three-methods': [
+    { q: 'Rising three methods is a…', a: ['Bullish continuation', 'Bearish reversal', 'Indecision signal'], c: 0, why: 'A pause inside an uptrend, then the trend resumes.' },
+    { q: 'The small middle candles must…', a: ['Close inside the first candle\'s range', 'Make new highs', 'Be bigger than the first candle'], c: 0, why: 'They drift against the trend but stay inside P1\'s high-low range.' },
+    { q: 'The last candle must close…', a: ['Above P1\'s close', 'Above P1\'s open', 'Anywhere above the middle candles'], c: 0, why: 'A close beyond the first candle\'s close (a new high in the rising version).' }
+  ],
+  'cup-handle': [
+    { q: 'Which cup shape is wanted?', a: ['A sharp V', 'A rounded U', 'Any shape'], c: 1, why: 'A rounded U shows a base being built. V-shaped cups are rejected.' },
+    { q: 'Where should the handle stay?', a: ['In the upper half of the cup', 'Below the cup\'s bottom', 'Anywhere'], c: 0, why: 'Bulkowski: the handle forms in the upper half; ideally it gives back a third of the cup or less.' },
+    { q: 'Stop loss for a cup and handle breakout?', a: ['Below the cup\'s bottom', 'Below the handle low', 'At the left rim'], c: 1, why: 'Bulkowski: the handle low.' },
+    { q: 'O\'Neil\'s ideal cup depth is about…', a: ['2 to 5%', '12 to 33%', '60 to 80%'], c: 1, why: '12 to 33% from the rim. Deeper cups are weaker.' }
+  ],
+  'triple-top': [
+    { q: 'What confirms a triple top?', a: ['The third peak', 'A close below the LOWEST valley', 'A close below the first valley'], c: 1, why: 'Bulkowski: valid only once price closes below the lowest valley in the pattern.' },
+    { q: 'Price closes above all three peaks. Now it is…', a: ['A failed triple top (a breakout)', 'A quadruple top', 'Still a triple top'], c: 0, why: 'It was never confirmed. A close above the peaks is a resistance breakout.' }
+  ],
+  'triple-bottom': [
+    { q: 'Buy trigger for a triple bottom?', a: ['At the third low', 'A close above the highest peak between the lows', 'When RSI is 30'], c: 1, why: 'The mirror of the triple top rule.' },
+    { q: 'Stop loss for a triple bottom?', a: ['Below the lowest of the three lows', 'At the middle peak', 'At the breakout price'], c: 0, why: 'Below the lows.' }
+  ],
+  'rectangle': [
+    { q: 'Varsity: what marks a TRUE range breakout?', a: ['High volume and fast momentum', 'Low volume', 'A long wick'], c: 0, why: 'Low-volume breakouts are often false and fall back into the range.' },
+    { q: 'Range 128 to 165. Price breaks out and you buy at 170. Varsity\'s stop?', a: ['128', '165', '160'], c: 1, why: 'The broken edge, 165.' },
+    { q: 'Minimum target after a breakout from a 128 to 165 range at 165?', a: ['About 202 (165 + 37)', '170', '293'], c: 0, why: 'At least the range width (165 − 128 = 37) added to the breakout.' }
+  ],
   'wedges': [
     { q: 'A rising wedge usually breaks…', a: ['Up', 'Down'], c: 1, why: 'Rising wedges are bearish (Murphy).' },
     { q: 'Both lines rise at the same rate. It is…', a: ['A rising wedge', 'A rising channel', 'A triangle'], c: 1, why: 'Parallel lines make a channel; a wedge converges.' }
