@@ -94,6 +94,11 @@
       ['Trades with a stop', u.pct(x.stopPct)]
     ]);
     h += verdict(x);
+    if (MP.edge && x.rs.length) {
+      h += MP.edge.luckHtml(x.rs, 'Skill or luck? (trades with a stop, in R)');
+      const o = MP.edge.rStats(x.rs);
+      h += '<details class="edge-det"><summary>Losing streaks to expect</summary>' + MP.edge.simHtml(o.n >= 10 ? { win: o.win, avgWin: Math.max(0.1, o.avgWin), avgLoss: Math.max(0.1, o.avgLoss) } : null) + '</details>';
+    }
     /* equity curve */
     const useR = !oneCur;
     const pts = S.curve(ts, useR ? 'R' : 'net');
@@ -111,6 +116,7 @@
     const tagged = []; ts.forEach(function (t) { (t.note.mistakes || []).forEach(function (mk) { tagged.push(Object.assign({}, t, { tag: mk })); }); });
     if (tagged.length) h += breakdown('By journal tag', S.groupBy(tagged, function (t) { return t.tag; }), oneCur, kind);
     main.innerHTML = h + '</div>';
+    if (MP.edge) MP.edge.wireSim(main);
     wire();
     function wire() {
       main.onchange = function (e) {
