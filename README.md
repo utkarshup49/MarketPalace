@@ -67,3 +67,13 @@ Refresh the data (needs Yahoo Finance access):
 Each symbol file also lists the pattern events found by the same rules as the lessons
 (`scripts/patterns.py`, `scripts/chart_finders.py`). On hourly charts the prior-trend test uses
 a 2% move over 8 candles instead of 5%, because 5% in 8 hours almost never happens; every other rule is the same.
+
+## More real examples (volume, Fibonacci, pivots, VWAP, SuperTrend)
+
+    python scripts/find_more_examples.py --cache /tmp/mpdata
+
+Writes `data/examples-more.js`: 12-15 examples per topic and the 80-day pool for the
+volume drill (`#volume-drill`). Daily NSE data for 6 years; VWAP uses 15-minute data,
+which Yahoo only keeps for about 60 days, so re-running replaces those with recent days.
+The maths in the script mirrors `js/indicators.js` (ATR/SuperTrend like TradingView,
+VWAP like Varsity, pivots like Kite: a daily chart uses the previous month's levels).
