@@ -7,7 +7,9 @@
     { id: 'single', name: 'Single-candle patterns' },
     { id: 'multi', name: 'Multi-candle patterns' },
     { id: 'chart', name: 'Chart patterns and levels' },
-    { id: 'indicators', name: 'Indicators' }
+    { id: 'indicators', name: 'Indicators' },
+    { id: 'levels', name: 'Volume, levels and trend tools' },
+    { id: 'risk', name: 'Risk and money management' }
   ];
   const P = MP.progress;
   const $ = function (s, r) { return (r || document).querySelector(s); };
@@ -83,7 +85,7 @@
     const st = [{ id: 'see', label: 'See it' }];
     if (t.sections) t.sections.forEach(function (s, i) { st.push({ id: 'sec' + i, label: s.h.replace(/\s*\(.*\)$/, ''), section: s }); });
     if (t.context) st.push({ id: 'before', label: 'What comes before' });
-    if (t.rules) st.push({ id: 'shape', label: t.group === 'indicators' ? 'Rules' : 'Shape rules' });
+    if (t.rules) st.push({ id: 'shape', label: t.rulesLabel || (t.group === 'indicators' ? 'Rules' : 'Shape rules') });
     if (t.confirm || t.entry) st.push({ id: 'trade', label: 'Trade it' });
     if (t.fails) st.push({ id: 'fails', label: 'When it fails' });
     if (t.variants && t.variants.length) st.push({ id: 'drill', label: 'Spot the variations' });
@@ -132,18 +134,21 @@
         'using the same rules taught here. Each example will show the stock, date and timeframe and link to TradingView, ' +
         'marked unchecked until someone confirms it on a real chart.</div>';
     }
-    let html = '<p class="muted">' + ex.length + ' example' + (ex.length > 1 ? 's' : '') + '. Each shows the stock, timeframe and dates: open it on TradingView and go to that date to compare. Shaded = the pattern; dashed lines = confirmation level and measured target.</p><div class="ex-grid' + (ex[0].lines || ex[0].zones ? ' wide' : '') + '">';
+    let html = '<p class="muted">' + ex.length + ' example' + (ex.length > 1 ? 's' : '') + '. Each shows the stock, timeframe and dates: open it on TradingView and go to that date to compare. Shaded = the pattern; dashed lines = confirmation level and measured target.</p><div class="ex-grid' + (ex[0].lines || ex[0].zones || ex[0].hlines || ex[0].overlays || ex[0].panes ? ' wide' : '') + '">';
     ex.forEach(function (e, ei) {
-      if (ei === 3) html += '</div><details class="more"><summary>Show ' + (ex.length - 3) + ' more examples</summary><div class="ex-grid' + (ex[0].lines || ex[0].zones ? ' wide' : '') + '">';
+      if (ei === 3) html += '</div><details class="more"><summary>Show ' + (ex.length - 3) + ' more examples</summary><div class="ex-grid' + (ex[0].lines || ex[0].zones || ex[0].hlines || ex[0].overlays || ex[0].panes ? ' wide' : '') + '">';
       const cs = e.candles.map(function (r) { return MP.C(r[1], r[2], r[3], r[4], r[5]); });
       const tv = 'https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(e.tv || (e.exchange + ':' + e.symbol));
       const nul = function (v) { return v == null ? undefined : v; };
-      const spec = { candles: cs, highlight: [[e.patternStart, e.patternEnd]], height: (e.lines || e.zones) ? 220 : 200,
+      const spec = { candles: cs, highlight: [[e.patternStart, e.patternEnd]], height: (e.lines || e.zones || e.hlines) ? 220 : 200,
         lines: (e.lines || []).map(function (l) { return { a: l.a, b: l.b, text: l.text, color: l.color }; }),
         hlines: (e.hlines || []).map(function (h) { return { price: h.price, text: h.text, color: h.color, from: nul(h.from), to: nul(h.to), dash: h.dash }; }),
         zones: (e.zones || []).map(function (z) { return { lo: z.lo, hi: z.hi, text: z.text, color: z.color, from: nul(z.from), to: nul(z.to) }; }),
         labels: e.labels || [] };
       if (e.volume) spec.panes = [{ kind: 'volume', title: 'Volume' }];
+      if (e.panes) spec.panes = e.panes;
+      if (e.overlays) spec.overlays = e.overlays;
+      if (e.highlight) spec.highlight = e.highlight;
       html += '<figure class="fig ex"><figcaption><b>' + esc(e.symbol) + '</b> · ' + esc(e.exchange) + ' · ' + esc(e.timeframe) + ' · ' + (e.startDate ? esc(e.startDate) + ' to ' : '') + esc(e.date) +
         '<span class="badge ' + (e.verified ? 'ok' : 'warn') + '">' + (e.verified ? 'Checked' : 'Auto-found, unchecked') + '</span>' +
         (e.kind && e.kind !== 'textbook' ? '<span class="badge info">' + esc(e.kind) + '</span>' : '') + '</figcaption>' +
@@ -168,13 +173,14 @@
       }
       const it = st.items[st.i];
       el.innerHTML = '<div class="game"><div class="game-top"><span>' + (st.i + 1) + ' of ' + st.items.length + '</span><span>Score ' + st.score + '</span></div>' +
-        '<p class="q">' + it.q + '</p><div class="svgwrap">' + svg(it.spec) + '</div>' +
-        '<div class="answers' + (it.options.length > 3 ? ' grid' : '') + '">' + it.options.map(function (o, k) { return '<button class="ans" data-k="' + k + '">' + esc(o) + '</button>'; }).join('') + '</div><div class="fb"></div></div>';
+        '<p class="q">' + it.q + '</p>' + (it.spec ? '<div class="svgwrap">' + svg(it.spec) + '</div>' : '') +
+        '<div class="answers' + (!it.spec ? ' col' : it.options.length > 3 ? ' grid' : '') + '">' + it.options.map(function (o, k) { return '<button class="ans" data-k="' + k + '">' + esc(o) + '</button>'; }).join('') + '</div><div class="fb"></div></div>';
       $$('.ans', el).forEach(function (b) {
         b.onclick = function () {
           const right = +b.dataset.k === it.correct;
           if (right) { st.score++; P.addXp(3); }
-          if (it.topic) MP.track.answer({ topic: it.topic, ok: right, source: opts.source || 'practice', key: it.key,
+          if (opts.onAnswer) opts.onAnswer(it, right, +b.dataset.k);
+          else if (it.topic) MP.track.answer({ topic: it.topic, ok: right, source: opts.source || 'practice', key: it.key,
             card: { q: it.q, options: it.options, correct: it.correct, explain: it.explain, chosen: +b.dataset.k, ref: it.ref, spec: it.ref ? undefined : it.spec, full: it.ref ? undefined : it.full } });
           $$('.ans', el).forEach(function (x) { x.disabled = true; if (+x.dataset.k === it.correct) x.classList.add('right'); });
           if (!right) b.classList.add('wrong');
@@ -192,9 +198,25 @@
   function variantItems(t) {
     return t.variants.map(function (v, vi) {
       const spec = v.spec();
-      return { topic: t.id, key: 'variant:' + t.id + ':' + vi, ref: { type: 'variant', topic: t.id, i: vi }, q: 'Does this count as a <b>' + esc(t.name) + '</b>?', spec: bare(spec, true), full: spec, options: KIND_OPTS, correct: KIND_IDX[v.kind],
+      return { topic: t.id, key: 'variant:' + t.id + ':' + vi, ref: { type: 'variant', topic: t.id, i: vi }, q: t.drillQ || 'Does this count as a <b>' + esc(t.name) + '</b>?', spec: t.drillSpec ? t.drillSpec(v) : bare(spec, true), full: spec, options: KIND_OPTS, correct: KIND_IDX[v.kind],
         explain: '<b>' + esc(v.title) + ':</b> ' + v.caption };
     });
+  }
+  /* Rebuild a built-in question from a saved reference (mistake journal). */
+  function itemFromRef(ref) {
+    const t = ref && byId[ref.topic];
+    if (!t) return null;
+    if (ref.type === 'quiz') {
+      const q = (MP.QUIZ[t.id] || [])[ref.i];
+      return q ? { q: q.q, options: q.a, correct: q.c, explain: q.why } : null;
+    }
+    if (ref.type === 'variant') {
+      const v = (t.variants || [])[ref.i];
+      if (!v) return null;
+      const spec = v.spec();
+      return { q: t.drillQ || 'Does this count as a <b>' + esc(t.name) + '</b>?', spec: t.drillSpec ? t.drillSpec(v) : bare(spec, true), full: spec, options: KIND_OPTS, correct: KIND_IDX[v.kind], explain: '<b>' + esc(v.title) + ':</b> ' + v.caption };
+    }
+    return null;
   }
   function quizItems(t) {
     return MP.QUIZ[t.id].map(function (q) { return q; });
@@ -413,8 +435,10 @@
       '<div class="mini"><span><b>' + P.streak() + '</b> day streak</span><span><b>' + stars + '</b>/' + MP.topics.length * 3 + ' stars</span><span><b>' + started + '</b>/' + MP.topics.length + ' started</span></div></div></section>';
 
     h += '<div class="two">';
-    h += '<section class="panel"><h3>Due for revision' + (due.length ? ' <span class="count">' + due.length + '</span>' : '') + '</h3>' +
-      (due.length ? due.map(function (t) {
+    const md = MP.track.dueMistakes().length;
+    h += '<section class="panel"><h3>Due for revision' + (due.length + (md ? 1 : 0) ? ' <span class="count">' + (due.length + (md ? 1 : 0)) + '</span>' : '') + '</h3>' +
+      (md ? '<a class="row due" href="#mistakes"><b>Mistake journal</b><span>' + plural(md, 'past mistake') + ' to review today</span></a>' : '') +
+      (due.length || md ? due.map(function (t) {
         const s = P.status(t.id);
         return '<a class="row due" href="#' + t.id + '"><b>' + esc(t.name) + '</b><span>' + plural(s.since, 'day') + ' since last revision · ' + (s.overdue > 0 ? 'due ' + plural(s.overdue, 'day') + ' ago' : 'due today') + ' · ' + s.count + '×</span></a>';
       }).join('') : '<p class="muted">Nothing due. Topics you tick as revised show up here when it is time to look again.</p>') + '</section>';
@@ -450,7 +474,10 @@
 
   /* ---------- chrome: nav, header, popup, celebration ---------- */
   function nav(active) {
+    const tools = Object.keys(MP.pages).map(function (k) { return MP.pages[k]; }).filter(function (pg) { return pg.nav; })
+      .sort(function (a, b) { return (a.order || 50) - (b.order || 50); });
     return '<a href="#" class="navhome' + (!active ? ' active' : '') + '">Dashboard</a><a href="#practice" class="navhome' + (active === 'practice' ? ' active' : '') + '">Practice</a>' +
+      tools.map(function (pg) { const b = pg.badge ? pg.badge() : ''; return '<a href="#' + pg.id + '" class="navhome' + (active === pg.id ? ' active' : '') + '">' + esc(pg.nav) + (b ? '<span class="nb due">' + esc(b) + '</span>' : '') + '</a>'; }).join('') +
       GROUPS.map(function (g) {
         const items = MP.topics.filter(function (t) { return t.group === g.id; });
         return '<div class="nav-group"><div class="nav-title">' + g.name + '</div>' + items.map(function (t) {
@@ -464,7 +491,8 @@
     const lv = P.level();
     $('#xp').innerHTML = '<span class="lvl">Lv ' + lv.n + '</span><span class="hx">' + lv.xp + ' XP</span><span class="hs">' + P.streak() + 'd streak</span><span class="hg"><i style="width:' + Math.min(100, Math.round(P.todayXp() / P.DAILY_GOAL * 100)) + '%"></i></span>';
     const m = location.hash.slice(1);
-    $('#nav').innerHTML = nav(byId[m] ? m : m === 'practice' ? 'practice' : null);
+    const pid = m.split('/')[0];
+    $('#nav').innerHTML = nav(byId[m] ? m : m === 'practice' ? 'practice' : MP.pages[pid] ? pid : null);
     checkBadges();
   }
   function toast(msg) {
@@ -486,10 +514,11 @@
     setTimeout(function () { box.remove(); }, 2200);
   }
   function popup() {
-    const due = dueList();
-    if (!due.length || P.all().dismissed === P.today()) return;
+    const due = dueList(), md = MP.track.dueMistakes().length;
+    if ((!due.length && !md) || P.all().dismissed === P.today()) return;
     const el = $('#popup');
-    el.innerHTML = '<div class="pop" role="dialog" aria-label="Revision reminder"><h3>Time to revise</h3><p class="small">Looking again now is what moves these into long-term memory.</p>' + due.slice(0, 6).map(function (t) {
+    el.innerHTML = '<div class="pop" role="dialog" aria-label="Revision reminder"><h3>Time to revise</h3><p class="small">Looking again now is what moves these into long-term memory.</p>' +
+      (md ? '<a href="#mistakes" data-close><b>Mistake journal</b><span>' + plural(md, 'question') + ' you got wrong before ' + (md === 1 ? 'is' : 'are') + ' due for another try.</span></a>' : '') + due.slice(0, 6).map(function (t) {
       const s = P.status(t.id);
       return '<a href="#' + t.id + '" data-close><b>' + esc(t.name) + '</b><span>It has been ' + plural(s.since, 'day') + ' since you last revised this (planned gap: ' + plural(s.gap, 'day') + ', revised ' + s.count + '×).</span></a>';
     }).join('') + (due.length > 6 ? '<p class="small">And ' + (due.length - 6) + ' more on the dashboard.</p>' : '') +
@@ -506,12 +535,19 @@
     const t = byId[m];
     const main = $('#main');
     main.onclick = null;
+    const pg = MP.pages[m.split('/')[0]];
     if (t) { main.innerHTML = topicPage(t); wireTopic(t); }
     else if (m === 'practice') { main.innerHTML = practicePage(); wirePractice(); }
+    else if (pg) { main.innerHTML = ''; pg.render(main, m.split('/').slice(1)); }
     else main.innerHTML = home();
-    document.title = (t ? t.name + ' · ' : m === 'practice' ? 'Practice · ' : '') + 'MarketPractice: Learn';
+    document.title = (t ? t.name + ' · ' : m === 'practice' ? 'Practice · ' : pg ? pg.title + ' · ' : '') + 'MarketPractice: Learn';
     refreshChrome();
   }
+
+  /* Shared helpers for pages that live in their own files (js/pages/*.js). */
+  MP.ui = { esc: esc, svg: svg, bare: bare, list: list, shuffle: shuffle, plural: plural, nice: nice, byId: byId, groups: GROUPS,
+    runGame: runGame, itemFromRef: itemFromRef, celebrate: celebrate, toast: toast, refresh: refreshChrome, render: render, $: $, $$: $$,
+    topicName: function (id) { return byId[id] ? byId[id].name : String(id || 'Other').replace(/[-_]/g, ' ').replace(/^./, function (c) { return c.toUpperCase(); }); } };
 
   /* Re-draw when data changes in another tab or arrives from sync. */
   MP.store.onChange(function (name, value, source) { if (source !== 'local') render(); });

@@ -16,6 +16,11 @@ where Varsity is silent. Differences are called out on each page.
 - Spaced revision: tick "I revised this today" on a topic. It reminds you after 1 day, then 3, 7, and then at least every 15 days.
   The clock restarts from your last tick, even an early one. Each topic shows the revision count, last tick, days since, days to go and next date.
   Due topics show in a popup when you open the site, on the dashboard and in the sidebar.
+- Mistake journal (`#mistakes`): every wrong answer comes back for review after 1, 3, 7 and 15 days; 3 right in a row = fixed.
+- Weekly report (`#report`): accuracy by pattern, worst first, compared with last week.
+- Dark mode (the ☾/☀ button: auto, then dark or light) and an installable offline app (`manifest.webmanifest`, `sw.js`).
+- All saved data goes through `js/store.js` (`MP.store`), the single place device sync plugs into. Answers go through `MP.track.answer` (`js/track.js`).
+- Extra pages live in `js/pages/*.js` and register with `MP.page({ id, title, nav, render })`.
 - Progress is stored in the browser (`js/store.js`) and works offline. Sign in with Google to sync it across devices (see below).
 
 ## Sync across devices (Google sign-in)
@@ -65,3 +70,13 @@ confirm it, and set `"verified": true` in `data/examples.js`. Verified examples
 are kept on the next run. Chart patterns and support/resistance are found by
 `scripts/chart_finders.py` (tolerances in its `RULES`). Indicator examples are not auto-detected yet.
 Use `--only candles` or `--only charts` to refresh one group and keep the other.
+
+## More real examples (volume, Fibonacci, pivots, VWAP, SuperTrend)
+
+    python scripts/find_more_examples.py --cache /tmp/mpdata
+
+Writes `data/examples-more.js`: 12-15 examples per topic and the 80-day pool for the
+volume drill (`#volume-drill`). Daily NSE data for 6 years; VWAP uses 15-minute data,
+which Yahoo only keeps for about 60 days, so re-running replaces those with recent days.
+The maths in the script mirrors `js/indicators.js` (ATR/SuperTrend like TradingView,
+VWAP like Varsity, pivots like Kite: a daily chart uses the previous month's levels).

@@ -4,7 +4,7 @@
    users/{uid} a moment later, and changes from other devices are merged in
    live. Nothing here runs unless js/firebase-config.js has a config.
 
-   Cloud doc users/{uid}: { data: JSON string of {docs: {<store doc>: value}}, updated }
+   Cloud doc users/{uid}: { data: JSON string of {docs: {<name>: value}, stamps: {<name>: ms}}, updated }
 
    Merge rules (so nothing earned on any device is lost):
    - progress XP: kept per device (dev.<id>), newest copy of each device wins, total = sum.
@@ -12,7 +12,7 @@
    - Best scores and other counters: the higher number. [right, total] pairs: higher of each.
    - Dates such as "last dismissed": the later date.
    - mistakes: one entry per key; the copy with more activity (times + reviews) wins.
-   - Any other doc: the same generic rules.
+   - Any other doc (settings, risk calculator inputs): the latest change wins.
    Limits: un-ticking a step or deleting a mistake can come back if another
    device still has it. */
 window.MP = window.MP || {};
@@ -109,15 +109,22 @@ window.MP = window.MP || {};
     return out;
   }
   /* Whole cloud payload {docs: {...}}: merge doc by doc. */
+  /* Docs that collect history are combined; any other doc (settings, the
+     risk calculator's inputs, ...) is a plain setting: the latest change wins. */
+  const COMBINE = { progress: mergeProgress, answers: mergeAny, mistakes: mergeAny };
   function merge(a, b) {
     const da = (a && a.docs) || {}, db = (b && b.docs) || {}, docs = {};
+    const sa = (a && a.stamps) || {}, sb = (b && b.stamps) || {}, stamps = {};
     Object.keys(da).concat(Object.keys(db)).forEach(function (n) {
       if (n in docs) return;
       const x = da[n], y = db[n];
-      docs[n] = x == null ? y : y == null ? x : n === 'progress' ? mergeProgress(x, y) : mergeAny(x, y);
+      if (x == null || y == null) docs[n] = x == null ? y : x;
+      else if (COMBINE[n]) docs[n] = COMBINE[n](x, y);
+      else docs[n] = (sb[n] || 0) > (sa[n] || 0) ? y : x;
       docs[n] = JSON.parse(JSON.stringify(docs[n]));
+      stamps[n] = Math.max(sa[n] || 0, sb[n] || 0);
     });
-    return canon({ docs: docs });
+    return canon({ docs: docs, stamps: stamps });
   }
   MP.mergeSync = merge;
   if (typeof module !== 'undefined') module.exports = { merge: merge, mergeProgress: function (a, b) { return canon(mergeProgress(a, b)); } };
@@ -125,14 +132,14 @@ window.MP = window.MP || {};
 
   const S = MP.store;
   let applying = false;
-  function local() { const e = S.exportAll(); return { docs: e.docs }; }
+  function local() { const e = S.exportAll(); return { docs: e.docs, stamps: e.stamps || {} }; }
   /* Write merged docs that differ from this device's copy (fires onChange 'sync'). */
   function apply(merged) {
     const mine = local().docs, docs = {};
     Object.keys(merged.docs).forEach(function (n) { if (!same(merged.docs[n], mine[n])) docs[n] = merged.docs[n]; });
     if (!Object.keys(docs).length) return;
     applying = true;
-    try { S.importAll({ docs: docs }, 'sync'); } finally { applying = false; }
+    try { S.importAll({ docs: docs, stamps: merged.stamps }, 'sync'); } finally { applying = false; }
   }
   let auth, db, user = null, timer = null, unsub = null;
   let state = 'off'; /* off | loading | syncing | synced | offline | error */

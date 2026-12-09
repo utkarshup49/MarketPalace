@@ -1,6 +1,10 @@
 /* Helpers that build SYNTHETIC candles for the textbook diagrams.
    These are drawings, not market data. Real examples live in data/examples.js. */
 window.MP = window.MP || {};
+/* Extra pages in their own files (js/pages/*.js): MP.page({ id, title, nav: 'Sidebar label', order,
+   badge: fn -> short text, render: function (mainEl, args) {} }). Route is #<id> or #<id>/<arg>/... */
+MP.pages = MP.pages || {};
+MP.page = function (p) { MP.pages[p.id] = p; };
 
 MP.rng = function (seed) {
   let s = seed % 2147483647;
