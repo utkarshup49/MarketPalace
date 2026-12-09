@@ -98,6 +98,17 @@ Each symbol file also lists the pattern events found by the same rules as the le
 (`scripts/patterns.py`, `scripts/chart_finders.py`). On hourly charts the prior-trend test uses
 a 2% move over 8 candles instead of 5%, because 5% in 8 hours almost never happens; every other rule is the same.
 
+## Forward test (`#forward`)
+
+Call today's real Nifty 50 charts and get graded after 5, 10 or 20 sessions.
+`scripts/build_forward.py` downloads the daily candles, finds today's patterns with the
+lesson rules (no look-ahead) and writes `data/forward/`. The GitHub Action
+`.github/workflows/forward-data.yml` runs it every weekday at 18:15 IST (backup run 22:00 IST)
+and commits the new files; run it by hand from the Actions tab with "Run workflow".
+Calls are saved in the `forward` store doc and synced per call.
+
+    python scripts/build_forward.py
+
 ## More real examples (volume, Fibonacci, pivots, VWAP, SuperTrend)
 
     python scripts/find_more_examples.py --cache /tmp/mpdata

@@ -1,0 +1,56 @@
+# Nightly forward-test data: today's Nifty 50 daily candles and the patterns found on them.
+# Runs on weekdays after the NSE close (15:30 IST). The second run is a backup in case
+# Yahoo is late with the day's close; it commits nothing if nothing changed.
+# Run it by hand from the Actions tab ("Run workflow") at any time.
+name: Forward test data
+
+on:
+  schedule:
+    - cron: "45 12 * * 1-5"   # 18:15 IST
+    - cron: "30 16 * * 1-5"   # 22:00 IST (backup)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: forward-data
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install yfinance
+        run: pip install --quiet yfinance
+      - name: Download today's candles and find patterns
+        run: python scripts/build_forward.py
+      - name: Commit if anything changed
+        id: commit
+        run: |
+          git add data/forward
+          if git diff --cached --quiet; then
+            echo "No new candles (market holiday or Yahoo not updated yet)."
+            echo "changed=0" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          AS_OF=$(grep -o '"asOf":"[0-9-]*"' data/forward/today.js | cut -d'"' -f4)
+          git commit -m "Forward test data for $AS_OF"
+          git pull --rebase --quiet origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+          echo "changed=1" >> "$GITHUB_OUTPUT"
+      - name: Ask GitHub Pages to rebuild
+        # Pushes made with the workflow token may not start a Pages build on their own.
+        if: steps.commit.outputs.changed == '1'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" --silent
