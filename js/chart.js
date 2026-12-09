@@ -15,6 +15,8 @@
      axis:      true to print prices on the grid lines
      lineOnly:  true to skip drawing candles (for a plain line chart via overlays)
      dim:       [from, to] candles drawn faded (e.g. the future after a reveal)
+     slots:     total candle slots on the x axis (default candles.length); extra slots stay empty
+   }
    The <svg> carries data-geo (JSON) so clicks can be turned into candle
    index and price: i = (x - padL) / slot - 0.5, price = hi - (y - padT) / H1 * (hi - lo). */
 window.MP = window.MP || {};
@@ -32,7 +34,7 @@ MP.chart = function (spec) {
   const W = spec.width || 640;
   const padL = 8, padR = spec.padR != null ? spec.padR : 150, padT = 26, padB = 26;
   const plotW = W - padL - padR;
-  const slot = plotW / n;
+  const slot = plotW / Math.max(n, spec.slots || 0); /* spec.slots: leave empty room on the right */
   const bodyW = Math.max(2, Math.min(18, slot * 0.62));
   const H1 = spec.height || 260;
   const panes = spec.panes || [];

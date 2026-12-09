@@ -7,7 +7,9 @@
     { id: 'single', name: 'Single-candle patterns' },
     { id: 'multi', name: 'Multi-candle patterns' },
     { id: 'chart', name: 'Chart patterns and levels' },
-    { id: 'indicators', name: 'Indicators' }
+    { id: 'indicators', name: 'Indicators' },
+    { id: 'levels', name: 'Levels and trend tools' },
+    { id: 'risk', name: 'Risk and money management' }
   ];
   const P = MP.progress;
   const $ = function (s, r) { return (r || document).querySelector(s); };
@@ -83,7 +85,7 @@
     const st = [{ id: 'see', label: 'See it' }];
     if (t.sections) t.sections.forEach(function (s, i) { st.push({ id: 'sec' + i, label: s.h.replace(/\s*\(.*\)$/, ''), section: s }); });
     if (t.context) st.push({ id: 'before', label: 'What comes before' });
-    if (t.rules) st.push({ id: 'shape', label: t.group === 'indicators' ? 'Rules' : 'Shape rules' });
+    if (t.rules) st.push({ id: 'shape', label: t.rulesLabel || (t.group === 'indicators' ? 'Rules' : 'Shape rules') });
     if (t.confirm || t.entry) st.push({ id: 'trade', label: 'Trade it' });
     if (t.fails) st.push({ id: 'fails', label: 'When it fails' });
     if (t.variants && t.variants.length) st.push({ id: 'drill', label: 'Spot the variations' });
@@ -193,7 +195,7 @@
   function variantItems(t) {
     return t.variants.map(function (v, vi) {
       const spec = v.spec();
-      return { topic: t.id, key: 'variant:' + t.id + ':' + vi, ref: { type: 'variant', topic: t.id, i: vi }, q: 'Does this count as a <b>' + esc(t.name) + '</b>?', spec: bare(spec, true), full: spec, options: KIND_OPTS, correct: KIND_IDX[v.kind],
+      return { topic: t.id, key: 'variant:' + t.id + ':' + vi, ref: { type: 'variant', topic: t.id, i: vi }, q: t.drillQ || 'Does this count as a <b>' + esc(t.name) + '</b>?', spec: t.drillSpec ? t.drillSpec(v) : bare(spec, true), full: spec, options: KIND_OPTS, correct: KIND_IDX[v.kind],
         explain: '<b>' + esc(v.title) + ':</b> ' + v.caption };
     });
   }
@@ -209,7 +211,7 @@
       const v = (t.variants || [])[ref.i];
       if (!v) return null;
       const spec = v.spec();
-      return { q: 'Does this count as a <b>' + esc(t.name) + '</b>?', spec: bare(spec, true), full: spec, options: KIND_OPTS, correct: KIND_IDX[v.kind], explain: '<b>' + esc(v.title) + ':</b> ' + v.caption };
+      return { q: t.drillQ || 'Does this count as a <b>' + esc(t.name) + '</b>?', spec: t.drillSpec ? t.drillSpec(v) : bare(spec, true), full: spec, options: KIND_OPTS, correct: KIND_IDX[v.kind], explain: '<b>' + esc(v.title) + ':</b> ' + v.caption };
     }
     return null;
   }
