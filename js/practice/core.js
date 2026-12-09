@@ -90,7 +90,9 @@ window.MP = window.MP || {};
   function spec(cs, a, b, o) {
     o = o || {};
     const sh = function (i) { return i == null ? undefined : i - a; };
-    const s = { candles: cs.slice(a, b + 1), padR: o.padR != null ? o.padR : 64, axis: true, height: o.height || 250 };
+    /* Narrow screens: a narrower drawing so text and candles stay readable when scaled down. */
+    const narrow = window.innerWidth < 620;
+    const s = { candles: cs.slice(a, b + 1), padR: o.padR != null ? o.padR : narrow ? 52 : 64, axis: true, height: (o.height || 250) * (narrow ? 0.8 : 1), width: narrow ? 420 : 640 };
     if (o.highlight) s.highlight = o.highlight.map(function (h) { return Array.isArray(h) ? [h[0] - a, h[1] - a] : h - a; });
     if (o.lines) s.lines = o.lines.map(function (l) { return { a: [l.a[0] - a, l.a[1]], b: [l.b[0] - a, l.b[1]], text: l.text, color: l.color, dash: l.dash }; });
     if (o.hlines) s.hlines = o.hlines.map(function (h) { return { price: h.price, text: h.text, color: h.color, from: sh(h.from), to: h.to != null ? Math.min(h.to, b) - a : undefined, dash: h.dash }; });
@@ -170,9 +172,13 @@ window.MP = window.MP || {};
       const live = syms.filter(function (_, i) { return w[i] > 0; });
       if (!live.length) return Promise.reject(new Error('No matching charts in the data.'));
       const sym = pickW(live, w.filter(function (x) { return x > 0; }), r);
+      const tries = o._tries || 0;
       return MP.market.load(sym, tf).then(function (f) {
         const list = f.events.filter(function (ev) { return (!o.filter || o.filter(ev, f)) && ev.s >= (o.before || 40) && ev.e + (o.after || 12) < f.cs.length; });
-        if (!list.length) throw new Error('No matching charts in ' + sym + '.');
+        if (!list.length) {
+          if (tries < 6) return MP.practice.pickEvent(Object.assign({}, o, { _tries: tries + 1 }));
+          throw new Error('No matching charts found. Try another setting.');
+        }
         return { file: f, ev: list[rand(list.length, r)] };
       });
     },

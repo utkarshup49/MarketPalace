@@ -70,7 +70,7 @@
 .cl li .yn { display: inline-flex; border: 1px solid var(--line); border-radius: 99px; overflow: hidden; }
 .cl li .yn button { border: 0; background: var(--card); padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; }
 .cl li .yn button.on { background: #334155; color: #fff; }
-.cl li .why { grid-column: 1 / -1; font-size: 13px; color: var(--ink2, #334155); }
+.cl li .cwhy { grid-column: 1 / -1; font-size: 13px; color: var(--ink2, #334155); }
 .cl li.ok { border-color: #86efac; background: #f0fdf4; } .cl li.no { border-color: #fda4af; background: #fff1f2; }
 .cl li .hint { display: block; font-size: 12.5px; color: var(--muted); }
 

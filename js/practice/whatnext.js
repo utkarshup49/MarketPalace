@@ -205,4 +205,5 @@
   });
 
   PR.playOne = playOne;
+  PR.nameOptions = nameOptions;
 })();
