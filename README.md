@@ -1,0 +1,49 @@
+# MarketPractice: Learn
+
+A static learning section for technical analysis: candlestick patterns, chart
+patterns, support/resistance and indicators. Each pattern page lists the full
+conditions (prior trend, shape rules, confirmation, entry, stop loss, target,
+failure cases), a textbook diagram, real-world variations, and a slot for real
+chart examples.
+
+Rules follow Zerodha Varsity module 2 first; Nison, Murphy, Bulkowski and Wilder
+where Varsity is silent. Differences are called out on each page.
+
+## Learning features
+- Every topic is open at any time. Each is split into short steps with "Got it" ticks.
+- Checkpoints: a "spot the variations" drill and a quiz on each topic, plus a Practice page with mixed chart games.
+- XP, levels, a daily XP goal, day streaks, 3 mastery stars per topic and badges.
+- Spaced revision: tick "I revised this today" on a topic. It reminds you after 1 day, then 3, 7, and then at least every 15 days.
+  The clock restarts from your last tick, even an early one. Each topic shows the revision count, last tick, days since, days to go and next date.
+  Due topics show in a popup when you open the site, on the dashboard and in the sidebar.
+- Progress is stored in the browser's localStorage (`js/progress.js`), so it is per device and browser.
+
+## Run it
+No build step. Open `index.html` in a browser, or serve the folder:
+
+    python3 -m http.server 8000
+
+## Publish on GitHub Pages
+Push this folder to a repo, then Settings → Pages → Deploy from branch → `main` / root.
+
+## Files
+- `js/content/*.js` – all lesson text and diagram definitions (edit here)
+- `js/chart.js` – SVG candlestick renderer; `js/indicators.js` – SMA/EMA/RSI/MACD/Bollinger maths
+- `data/examples.js` – real chart examples (empty until you run the finder)
+- `scripts/patterns.py` – the candlestick rules in code, with every tolerance in `RULES`
+- `scripts/chart_finders.py` – chart-pattern and support/resistance finders
+- `scripts/find_examples.py` – scans Nifty 50 stocks and indices and fills `data/examples.js`
+- `scripts/test_diagrams.py` – checks every textbook diagram passes the coded rules
+  and every "Does not count" variant fails them
+
+## Filling the real examples
+Needs internet access to Yahoo Finance:
+
+    pip install yfinance
+    python scripts/find_examples.py --per-pattern 15 --years 5
+
+Each example is saved as "unchecked". Open it on TradingView (the page links it),
+confirm it, and set `"verified": true` in `data/examples.js`. Verified examples
+are kept on the next run. Chart patterns and support/resistance are found by
+`scripts/chart_finders.py` (tolerances in its `RULES`). Indicator examples are not auto-detected yet.
+Use `--only candles` or `--only charts` to refresh one group and keep the other.
