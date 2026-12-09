@@ -103,3 +103,5 @@ html[data-theme=dark] .cl li .yn button.on { background: var(--accent); color: #
 html[data-theme=dark] .miss { background: #2a2110; border-color: #a16207; }
 html[data-theme=dark] .rp-form input, html[data-theme=dark] .rp-form select { border-color: var(--line2); }
 html[data-theme=dark] .seg button.on { color: #06101f; }
+.speedmenu { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.speedmenu .pmode { font: inherit; text-align: left; cursor: pointer; }
