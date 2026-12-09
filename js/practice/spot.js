@@ -80,71 +80,137 @@
   });
 
   /* ---------------- Speed rounds ---------------- */
-  const SECS = 5, ROUND_Q = 15;
+  /* Timed: 15 charts at 5, 10 or 20 seconds each, a separate best for each time.
+     Practice: no clock, as many charts as you like, the explanation after every answer. */
+  const ROUND_Q = 15, TIMES = [5, 10, 20];
+  function bestOf(sec) { return PR.stats('speed-' + sec).best; }
+  /* A pool of real candle patterns from a few random stocks. */
+  function loadPool(nSyms) {
+    const syms = MP.ui.shuffle(MP.market.symbols('1d')).slice(0, nSyms || 4);
+    return Promise.all(syms.map(function (s) { return MP.market.load(s, '1d'); })).then(function (files) {
+      const pool = [];
+      files.forEach(function (f) { f.events.forEach(function (ev) { if (PR.CANDLE_IDS.indexOf(ev.p) >= 0 && ev.q === 't' && ev.s >= 25) pool.push({ f: f, ev: ev }); }); });
+      return MP.ui.shuffle(pool);
+    });
+  }
+  /* Spread across patterns: at most `cap` of the same name. */
+  function spread(pool, n, cap) {
+    const per = {}, items = [];
+    pool.forEach(function (x) { const k = PR.evName(x.ev); if ((per[k] || 0) < cap && items.length < n) { per[k] = (per[k] || 0) + 1; items.push(x); } });
+    return items;
+  }
+  function qSpec(x) {
+    const cs = x.f.cs, ev = x.ev;
+    const sp = PR.spec(cs, Math.max(0, ev.s - 20), ev.e, { highlight: [[ev.s, ev.e]], height: 200, padR: 8 }); sp.axis = false;
+    return sp;
+  }
+  function explainOf(x) { return 'It was a <b>' + esc(PR.evName(x.ev)) + '</b>. ' + esc(x.ev.n.split('. ').slice(0, 2).join('. ')) + '. <a href="#' + x.ev.p + '" target="_blank">Rules</a>'; }
+
   PR.register({
     id: 'speed', section: 'drill', icon: '⚡', name: 'Speed rounds',
-    desc: 'Name the pattern on a real chart in 5 seconds. 15 charts, beat your best.',
-    statLine: function (s) { return s.best != null ? 'Best ' + s.best + '/' + ROUND_Q : 'Not tried yet'; },
-    intro: 'Real candle patterns from Nifty 50 charts, shaded. You have 5 seconds for each; running out counts as wrong.',
+    desc: 'Name the pattern on a real chart against the clock (5, 10 or 20 seconds), or practise with no clock.',
+    statLine: function () {
+      const b = TIMES.map(function (t) { const v = bestOf(t); return t + 's ' + (v != null ? v : '–'); });
+      return 'Best: ' + b.join(' · ');
+    },
+    intro: 'Real candle patterns from Nifty 50 charts, shaded. Timed rounds have 15 charts; running out of time counts as wrong. Each time limit keeps its own best score.',
     render: function (el) {
-      el.innerHTML = '<div class="result"><p>15 charts · 5 seconds each</p><button class="btn big" data-act="go">Start</button></div>';
-      MP.ui.$('[data-act=go]', el).onclick = start;
-      function start() {
-        PR.loading(el, 'Loading charts…');
-        const syms = MP.ui.shuffle(MP.market.symbols('1d')).slice(0, 4);
-        Promise.all(syms.map(function (s) { return MP.market.load(s, '1d'); })).then(function (files) {
-          const pool = [];
-          files.forEach(function (f) { f.events.forEach(function (ev) { if (PR.CANDLE_IDS.indexOf(ev.p) >= 0 && ev.q === 't' && ev.s >= 25) pool.push({ f: f, ev: ev }); }); });
-          /* spread across patterns: at most 2 of the same */
-          const per = {}, items = [];
-          MP.ui.shuffle(pool).forEach(function (x) { const k = PR.evName(x.ev); if ((per[k] || 0) < 2 && items.length < ROUND_Q) { per[k] = (per[k] || 0) + 1; items.push(x); } });
-          if (PR.here(el)) run(items);
-        }).catch(function (e) { PR.fail(el, e); });
+      function menu() {
+        el.innerHTML = '<div class="speedmenu">' + TIMES.map(function (t) {
+          const v = bestOf(t);
+          return '<button class="pmode" data-sec="' + t + '"><span class="pi">⏱️</span><b>' + t + ' seconds</b><span>15 charts, ' + t + ' seconds each.</span><em>' + (v != null ? 'Best ' + v + '/' + ROUND_Q : 'No best yet') + '</em></button>';
+        }).join('') + '<button class="pmode" data-sec="0"><span class="pi">🧘</span><b>Practice, no clock</b><span>Take your time. See the explanation after every chart. Stop whenever you like.</span><em>' +
+          (PR.stats('speed-practice').total ? PR.stats('speed-practice').total + ' answered' : 'Not tried yet') + '</em></button></div>';
+        MP.ui.$$('[data-sec]', el).forEach(function (b) { b.onclick = function () { const sec = +b.dataset.sec; if (sec) timed(sec); else practice(); }; });
       }
-      function run(items) {
-        const st = { i: 0, right: 0, t0: Date.now(), missed: [] };
-        let timer = null;
+
+      function timed(SECS) {
+        PR.loading(el, 'Loading charts…');
+        loadPool(4).then(function (pool) { if (PR.here(el)) run(spread(pool, ROUND_Q, 2)); }).catch(function (e) { PR.fail(el, e); });
+        function run(items) {
+          const st = { i: 0, right: 0, t0: Date.now(), missed: [] };
+          let timer = null;
+          function q() {
+            if (!PR.here(el)) return;
+            if (st.i >= items.length) return done();
+            const x = items[st.i], ev = x.ev, sp = qSpec(x);
+            const nm = PR.nameOptions(ev, Math.random);
+            el.innerHTML = '<div class="game"><div class="game-top"><span>' + SECS + 's · ' + (st.i + 1) + ' of ' + items.length + '</span><span>Score ' + st.right + '</span></div>' +
+              '<div class="timer"><i></i></div><div class="svgwrap">' + MP.ui.svg(sp) + '</div><div id="spa"></div></div>';
+            const bar = MP.ui.$('.timer i', el);
+            requestAnimationFrame(function () { requestAnimationFrame(function () { bar.style.transitionDuration = SECS + 's'; bar.style.width = '0%'; }); });
+            const answered = function (k, ok) {
+              clearTimeout(timer);
+              bar.style.transitionDuration = '0s'; bar.style.width = getComputedStyle(bar).width;
+              if (ok) st.right++; else st.missed.push({ x: x, name: nm.options[nm.correct] });
+              PR.answer('speed-' + SECS, { ok: ok, topic: ev.p, key: 'speed:' + x.f.sym + ':' + ev.e,
+                card: { q: 'Which pattern is shaded?', options: nm.options, correct: nm.correct, chosen: k, spec: sp, explain: explainOf(x) } });
+              st.i++;
+              setTimeout(q, ok ? 350 : 900);
+            };
+            PR.choices(MP.ui.$('#spa', el), nm.options, nm.correct, answered);
+            timer = setTimeout(function () {
+              if (!PR.here(el)) return;
+              MP.ui.$$('#spa .ans', el).forEach(function (b) { b.disabled = true; if (+b.dataset.k === nm.correct) b.classList.add('right'); });
+              answered(-1, false);
+            }, SECS * 1000);
+          }
+          function done() {
+            const secs = Math.round((Date.now() - st.t0) / 1000);
+            const prev = bestOf(SECS);
+            const best = PR.finish('speed-' + SECS, st.right, items.length);
+            if (best && st.right >= 10) MP.ui.celebrate('New ' + SECS + '-second best: ' + st.right + '/' + items.length);
+            el.innerHTML = '<div class="result"><div class="bigscore">' + st.right + ' / ' + items.length + '</div><p>' + SECS + '-second round · ' + secs + ' seconds in total' +
+              (best ? ' · <b>new best!</b>' + (prev != null ? ' (was ' + prev + ')' : '') : ' · best ' + bestOf(SECS)) + '</p>' +
+              '<p><button class="btn" data-act="again">Play ' + SECS + 's again</button> <button class="btn ghost" data-act="menu">Change time</button></p></div>' +
+              (st.missed.length ? '<h2>Missed</h2><div class="gal">' + st.missed.map(function (m) {
+                const cs = m.x.f.cs, ev = m.x.ev;
+                return '<figure class="fig"><figcaption><b>' + esc(m.name) + '</b></figcaption>' + MP.ui.svg(PR.spec(cs, Math.max(0, ev.s - 20), Math.min(cs.length - 1, ev.e + 5), { highlight: [[ev.s, ev.e]], height: 170 })) +
+                  '<p class="cap">' + esc(ev.n.split('. ').slice(0, 2).join('. ')) + '.</p></figure>';
+              }).join('') + '</div>' : '');
+            MP.ui.$('[data-act=again]', el).onclick = function () { timed(SECS); };
+            MP.ui.$('[data-act=menu]', el).onclick = menu;
+            MP.ui.refresh();
+          }
+          q();
+        }
+      }
+
+      function practice() {
+        const st = { n: 0, right: 0, pool: [], used: {} };
+        function more() { return loadPool(3).then(function (p) { st.pool = st.pool.concat(spread(p, 30, 3)); }); }
         function q() {
           if (!PR.here(el)) return;
-          if (st.i >= items.length) return done();
-          const x = items[st.i], cs = x.f.cs, ev = x.ev;
-          const a = Math.max(0, ev.s - 20), b = ev.e;
-          const sp = PR.spec(cs, a, b, { highlight: [[ev.s, ev.e]], height: 200, padR: 8 }); sp.axis = false;
+          if (!st.pool.length) { PR.loading(el, 'Loading more charts…'); more().then(q).catch(function (e) { PR.fail(el, e); }); return; }
+          const x = st.pool.shift(), ev = x.ev, sp = qSpec(x);
           const nm = PR.nameOptions(ev, Math.random);
-          el.innerHTML = '<div class="game"><div class="game-top"><span>' + (st.i + 1) + ' of ' + items.length + '</span><span>Score ' + st.right + '</span></div>' +
-            '<div class="timer"><i></i></div><div class="svgwrap">' + MP.ui.svg(sp) + '</div><div id="spa"></div></div>';
-          const bar = MP.ui.$('.timer i', el);
-          requestAnimationFrame(function () { bar.style.transitionDuration = SECS + 's'; bar.style.width = '0%'; });
-          const answered = function (k, ok) {
-            clearTimeout(timer);
-            if (ok) st.right++; else st.missed.push({ x: x, name: nm.options[nm.correct] });
-            PR.answer('speed', { ok: ok, topic: ev.p, key: 'speed:' + x.f.sym + ':' + ev.e,
-              card: { q: 'Which pattern is shaded?', options: nm.options, correct: nm.correct, chosen: k, spec: sp, explain: 'It was a <b>' + esc(PR.evName(ev)) + '</b>. ' + esc(ev.n.split('. ')[0]) + '.' } });
-            st.i++;
-            setTimeout(q, ok ? 350 : 900);
-          };
-          PR.choices(MP.ui.$('#spa', el), nm.options, nm.correct, answered);
-          timer = setTimeout(function () {
-            if (!PR.here(el)) return;
-            MP.ui.$$('#spa .ans', el).forEach(function (b) { b.disabled = true; if (+b.dataset.k === nm.correct) b.classList.add('right'); });
-            answered(-1, false);
-          }, SECS * 1000);
+          el.innerHTML = '<div class="game"><div class="game-top"><span>Practice · no clock</span><span>' + st.right + ' / ' + st.n + '</span></div>' +
+            '<div class="svgwrap">' + MP.ui.svg(sp) + '</div><div id="spa"></div><div id="spf"></div>' +
+            '<p class="small"><button class="btn ghost small" data-act="stop">Finish practice</button></p></div>';
+          MP.ui.$('[data-act=stop]', el).onclick = finish;
+          PR.choices(MP.ui.$('#spa', el), nm.options, nm.correct, function (k, ok) {
+            st.n++; if (ok) st.right++;
+            PR.answer('speed-practice', { ok: ok, topic: ev.p, key: 'speed:' + x.f.sym + ':' + ev.e,
+              card: { q: 'Which pattern is shaded?', options: nm.options, correct: nm.correct, chosen: k, spec: sp, explain: explainOf(x) } });
+            const cs = x.f.cs;
+            MP.ui.$('#spf', el).innerHTML = '<p class="' + (ok ? 'good' : 'bad') + '">' + (ok ? 'Correct. ' : 'Not quite. ') + explainOf(x) + '</p>' +
+              '<details><summary>What came next</summary>' + MP.ui.svg(PR.spec(cs, Math.max(0, ev.s - 20), Math.min(cs.length - 1, ev.e + 8), { highlight: [[ev.s, ev.e]], height: 170, dim: ev.e + 1 })) + '</details>' +
+              '<button class="btn" data-act="pn">Next chart</button>';
+            MP.ui.$('[data-act=pn]', el).onclick = q;
+            MP.ui.$('.game-top span:last-child', el).textContent = st.right + ' / ' + st.n;
+            MP.ui.refresh();
+          });
         }
-        function done() {
-          const secs = Math.round((Date.now() - st.t0) / 1000);
-          const best = PR.finish('speed', st.right, items.length);
-          if (best && st.right >= 10) MP.ui.celebrate('New best: ' + st.right + '/' + items.length);
-          el.innerHTML = '<div class="result"><div class="bigscore">' + st.right + ' / ' + items.length + '</div><p>' + secs + ' seconds' + (best ? ' · new best!' : ' · best ' + PR.stats('speed').best) + '</p><button class="btn" data-act="go">Play again</button></div>' +
-            (st.missed.length ? '<h2>Missed</h2><div class="gal">' + st.missed.map(function (m) {
-              const cs = m.x.f.cs, ev = m.x.ev;
-              return '<figure class="fig"><figcaption><b>' + esc(m.name) + '</b></figcaption>' + MP.ui.svg(PR.spec(cs, Math.max(0, ev.s - 20), Math.min(cs.length - 1, ev.e + 5), { highlight: [[ev.s, ev.e]], height: 170 })) +
-                '<p class="cap">' + esc(ev.n.split('. ').slice(0, 2).join('. ')) + '.</p></figure>';
-            }).join('') + '</div>' : '');
-          MP.ui.$('[data-act=go]', el).onclick = start;
+        function finish() {
+          if (st.n) PR.finish('speed-practice', st.right, st.n);
+          el.innerHTML = '<div class="result"><div class="bigscore">' + st.right + ' / ' + st.n + '</div><p>Practice finished' + (st.n ? ' · ' + Math.round(st.right / st.n * 100) + '% right' : '') + '.</p>' +
+            '<p><button class="btn" data-act="menu">Back to speed rounds</button></p></div>';
+          MP.ui.$('[data-act=menu]', el).onclick = menu;
           MP.ui.refresh();
         }
         q();
       }
+      menu();
     }
   });
 })();
