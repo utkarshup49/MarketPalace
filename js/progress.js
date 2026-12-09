@@ -1,10 +1,23 @@
 /* Lesson progress, saved as the 'progress' doc in MP.store. Shape:
    { topics: { <id>: { steps: {<stepId>: true}, revs: ['YYYY-MM-DD', ...], quizBest, quizTotal, drillBest, drillTotal } },
-     xp, daily: { 'YYYY-MM-DD': xp }, badges: [ids], bestGame, games, dismissed } */
+     xp, daily: { 'YYYY-MM-DD': xp }, dev: { <deviceId>: { xp, daily, v } }, badges: [ids], bestGame, games, dismissed } */
 window.MP = window.MP || {};
 (function () {
   /* All saving goes through MP.store (js/store.js) so sync can plug in. */
-  function load() { return MP.store.get('progress', {}) || {}; }
+  /* Each browser gets its own id (device-local, never synced). XP is also
+     kept per device in d.dev so that two devices used offline merge by
+     adding their XP instead of one overwriting the other (js/sync.js). */
+  let DEV = 'local';
+  try {
+    DEV = localStorage.getItem('marketpractice-device') || ('d' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8));
+    localStorage.setItem('marketpractice-device', DEV);
+  } catch (e) { /* memory only */ }
+  function migrate(d) {
+    if (!d.dev) d.dev = {};
+    if (!Object.keys(d.dev).length && (d.xp || d.daily)) d.dev[DEV] = { xp: d.xp || 0, daily: Object.assign({}, d.daily || {}), v: 1 };
+    return d;
+  }
+  function load() { return migrate(MP.store.get('progress', {}) || {}); }
   function save(d) { MP.store.set('progress', d); }
   function fmt(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function today() { return fmt(new Date()); }
@@ -18,6 +31,12 @@ window.MP = window.MP || {};
     d.daily = d.daily || {};
     const t = today();
     d.daily[t] = Math.max(0, (d.daily[t] || 0) + n);
+    migrate(d);
+    const me = d.dev[DEV] = d.dev[DEV] || { xp: 0, daily: {}, v: 0 };
+    me.daily = me.daily || {};
+    me.xp = (me.xp || 0) + n;
+    me.daily[t] = (me.daily[t] || 0) + n;
+    me.v = (me.v || 0) + 1;
   }
 
   /* Spaced repetition: after your 1st revision come back in 1 day, then 3, 7,

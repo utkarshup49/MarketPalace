@@ -258,3 +258,17 @@ html[data-theme=dark] .okbox { background:#14341f; color:#bbf7d0; } html[data-th
 .tbl small { color:var(--muted); font-weight:400; }
 #rdrill { margin-top:10px; }
 @media (max-width: 760px) { .calc { grid-template-columns:minmax(0,1fr); } .tbl { font-size:13px; } .tbl th, .tbl td { padding:7px 6px; } }
+
+/* Account / sync button (js/sync.js) */
+.acct { position:relative; display:flex; align-items:center; }
+.acct:empty { display:none; }
+.acct .signin { background:#fff; color:#0f172a; border:0; border-radius:99px; padding:5px 12px; font-size:13px; font-weight:600; cursor:pointer; white-space:nowrap; }
+.acct .me { position:relative; width:32px; height:32px; border-radius:50%; border:0; padding:0; background:#334155; color:#fff; cursor:pointer; }
+.acct .me img { width:32px; height:32px; border-radius:50%; display:block; }
+.acct .dot { position:absolute; right:-1px; bottom:-1px; width:10px; height:10px; border-radius:50%; border:2px solid #0f172a; background:#94a3b8; }
+.acct .dot.synced { background:#22c55e; } .acct .dot.syncing, .acct .dot.loading { background:#facc15; }
+.acct .dot.offline { background:#94a3b8; } .acct .dot.error { background:#ef4444; }
+.acct-menu { position:absolute; right:0; top:40px; width:240px; background:#fff; color:#0f172a; border-radius:12px; box-shadow:0 10px 30px rgba(0,0,0,.25); padding:12px 14px; z-index:20; font-size:14px; }
+.acct-menu p { margin:0 0 8px; } .acct-menu span { color:#64748b; font-size:13px; } .acct-menu .small { font-size:12.5px; color:#475569; }
+.acct-menu button { border:1px solid #cbd5e1; background:#f8fafc; border-radius:8px; padding:5px 10px; cursor:pointer; font-size:13px; }
+@media (max-width:640px) { .acct .signin { padding:4px 9px; font-size:12px; } }
