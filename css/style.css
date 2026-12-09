@@ -238,3 +238,23 @@ html[data-theme=dark] .xpbar { background:#334155; }
 html[data-theme=dark] .stars svg { fill:#334155; } html[data-theme=dark] .stars svg.on { fill:#f59e0b; }
 html[data-theme=dark] .step.done .n { background:var(--green); color:#06101f; } html[data-theme=dark] .step.on .n { background:var(--accent); color:#06101f; }
 html[data-theme=dark] .ring .trk { stroke:#1e293b; }
+/* risk calculator */
+.calc { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); gap:14px; align-items:start; }
+.calc-in, .calc-out { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; }
+.fld { display:flex; flex-direction:column; gap:4px; margin-bottom:12px; font-size:14px; color:var(--ink2); }
+.fld input[type=number] { font:inherit; font-size:17px; padding:10px 12px; min-height:44px; border:1.5px solid var(--line2); border-radius:10px; background:var(--soft2); color:var(--ink); }
+.fld input[type=number]:focus { outline:none; border-color:var(--accent); }
+.fld input[type=range] { width:100%; accent-color:var(--accent); min-height:32px; }
+.presets { display:flex; gap:6px; } .presets .chip { margin:0; }
+.calc-in details { margin:4px 0 12px; } .calc-in summary { cursor:pointer; color:var(--accent); font-weight:600; min-height:32px; }
+.big-out { background:var(--soft); border-radius:12px; padding:12px 14px; margin-bottom:10px; display:flex; flex-direction:column; }
+.big-out b { font-size:28px; line-height:1.2; } .big-out span { color:var(--muted); font-size:14px; }
+.kv { display:flex; justify-content:space-between; gap:10px; padding:8px 0; border-bottom:1px solid var(--line); font-size:15px; } .kv span { color:var(--ink2); } .kv b { text-align:right; }
+.okbox, .warnbox { border-radius:10px; padding:10px 12px; margin:10px 0 0; font-size:14.5px; }
+.okbox { background:#dcfce7; color:#14532d; } .warnbox { background:#fef3c7; color:#78350f; }
+html[data-theme=dark] .okbox { background:#14341f; color:#bbf7d0; } html[data-theme=dark] .warnbox { background:#3a2a0b; color:#fde68a; }
+.tbl { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:hidden; font-size:14.5px; }
+.tbl th, .tbl td { padding:9px 10px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; } .tbl th { background:var(--soft); font-size:13px; }
+.tbl small { color:var(--muted); font-weight:400; }
+#rdrill { margin-top:10px; }
+@media (max-width: 760px) { .calc { grid-template-columns:minmax(0,1fr); } .tbl { font-size:13px; } .tbl th, .tbl td { padding:7px 6px; } }
