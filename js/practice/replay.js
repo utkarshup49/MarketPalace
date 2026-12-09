@@ -96,20 +96,19 @@
       '<div class="rp-form"><label>Period<select id="rera"><option value="h">Last 2 years: all timeframes (1W, 1D, 4H, 1H)</option><option value="d">Any time since 2021: weekly and daily</option></select></label>' +
       '<label>Chart<select id="rsym"><option value="">Random, hidden until the end</option>' + syms.map(function (s) { return '<option>' + s + '</option>'; }).join('') + '</select></label>' +
       '<label>Length<select id="rlen"><option value="20">About 1 month</option><option value="60" selected>About 3 months</option><option value="125">About 6 months</option><option value="250">About 1 year</option></select></label>' +
-      '<div class="full"><button class="btn" id="rgo">Start replay</button></div></div>' + historyBlock(a);
+      '<label>Market mood<select id="rmood">' + MP.regime.LIST.map(function (m) { return '<option value="' + m[0] + '">' + m[1] + '</option>'; }).join('') + '</select></label>' +
+      '<div class="full"><button class="btn" id="rgo">Start replay</button> <a class="btn ghost" href="#playbook">📒 Playbook &amp; review</a></div>' +
+      '<p class="full small muted" id="rmoodhint">Practise in the kind of market you find hardest. The mood is measured on the stretch you are about to play; Budget and election days start a few days before the event.</p></div>' + guardNote() + historyBlock(a);
     MP.ui.$('#rgo', el).onclick = function () {
-      const era = MP.ui.$('#rera', el).value, pick = MP.ui.$('#rsym', el).value, days = +MP.ui.$('#rlen', el).value;
+      const era = MP.ui.$('#rera', el).value, pick = MP.ui.$('#rsym', el).value, days = +MP.ui.$('#rlen', el).value, mood = MP.ui.$('#rmood', el).value;
       const base = era === 'h' ? '1h' : '1d';
-      const list = MP.market.symbols(base);
-      const sym = pick || list[PR.rand(list.length)];
-      PR.loading(el);
-      Promise.all([MP.market.load(sym, '1d'), base === '1h' ? MP.market.load(sym, '1h') : null]).then(function (ff) {
-        const B = (ff[1] || ff[0]).cs;
-        const perDay = base === '1h' ? 7 : 1;
-        const len = days * perDay, warm = base === '1h' ? 60 * 7 : 250;
-        const start = warm + PR.rand(Math.max(1, B.length - warm - len - 1));
-        play(el, { v: 2, sym: sym, base: base, start: start, cur: start, end: Math.min(B.length - 1, start + len), tf: '1D', hidden: !pick,
-          ind: JSON.parse(JSON.stringify(DEFAULT_IND)), draws: [], pos: null, order: null, log: [] });
+      const perDay = base === '1h' ? 7 : 1;
+      const len = days * perDay, warm = base === '1h' ? 60 * 7 : 250;
+      PR.loading(el, mood === 'any' ? 'Loading a real chart…' : 'Looking for a "' + MP.regime.name(mood) + '" stretch…');
+      MP.regime.find({ want: mood, base: base, len: len, warm: warm, sym: pick || null }).then(function (w) {
+        if (!PR.here(el)) return;
+        play(el, { v: 2, sym: w.sym, base: base, start: w.start, cur: w.start, end: w.end, tf: '1D', hidden: !pick, mood: mood, regime: w.regime, event: w.event || null,
+          ind: JSON.parse(JSON.stringify(DEFAULT_IND)), draws: [], pos: null, order: null, log: [], eq0: statsOf(acct()).eq, n0: acct().trades.length });
       }).catch(function (e) { PR.fail(el, e); });
     };
     wireHistory(el);
@@ -125,6 +124,13 @@
       ['Trades', st.n], ['Win rate', st.n ? Math.round(st.win) + '%' : '–'], ['Average R', st.n ? st.avgR.toFixed(2) + 'R' : '–'], ['Max drawdown', st.n ? st.dd.toFixed(1) + '%' : '–']]
       .map(function (k) { return '<div class="kpi"><span>' + k[0] + '</span><b>' + k[1] + '</b></div>'; }).join('');
   }
+  function guardNote() {
+    const g = MP.playbook.get().guard, c = MP.playbook.get().costs, on = [];
+    if (g.maxTrades) on.push('max ' + g.maxTrades + ' trades');
+    if (g.maxLossPct) on.push('stop after −' + g.maxLossPct + '%');
+    if (g.cooldown) on.push(g.cooldown + '-candle pause after 2 losses');
+    return '<p class="small muted">Your rules: ' + (on.length ? on.join(' · ') : 'no trade limits') + ' · ' + (c.on ? 'charges on' : 'charges off') + ' · slippage ' + (+c.slip || 0) + '%. <a href="#playbook/rules">Change</a></p>';
+  }
   function historyBlock(a) {
     const t = (a.trades || []).slice().reverse(), st = statsOf(a);
     let h = '<h2>Replay account</h2><p class="small muted">Trades from bar replay only. Your live paper accounts are in the Trade space.</p>';
@@ -132,10 +138,11 @@
       const cs = st.curve.map(function (v) { return { o: v, h: v, l: v, c: v }; });
       h += '<div class="fig"><figcaption><b>Account value after each trade</b></figcaption>' + MP.ui.svg({ candles: cs, lineOnly: true, overlays: [{ values: st.curve, color: '#2563eb' }], hlines: [{ price: a.start, text: '', color: '#64748b' }], height: 140, padR: 64, axis: true }) + '</div>';
     }
-    h += t.length ? '<div class="tscroll"><table class="tlog"><tr><th>Chart</th><th>Side</th><th>Qty</th><th>Entry</th><th>Exit</th><th>Why</th><th>P&amp;L</th><th>R</th></tr>' + t.slice(0, 50).map(function (x) {
-      return '<tr><td>' + esc(x.sym) + ' ' + esc(x.tf || '') + '<br><span class="small muted">' + esc(x.inT) + '</span>' + (x.plan ? '<br><span class="small muted">' + esc(x.plan) + '</span>' : '') + '</td><td>' + (x.side > 0 ? 'Buy' : 'Short') + '</td><td>' + x.qty + '</td><td>' + PR.px(x.entry) + '</td><td>' + PR.px(x.exit) +
+    h += t.length ? '<div class="tscroll"><table class="tlog"><tr><th>Chart</th><th>Setup</th><th>Side</th><th>Qty</th><th>Entry</th><th>Exit</th><th>Why</th><th>P&amp;L</th><th>R</th></tr>' + t.slice(0, 50).map(function (x) {
+      return '<tr><td>' + esc(x.sym) + ' ' + esc(x.tf || '') + '<br><span class="small muted">' + esc(x.inT) + '</span>' + (x.plan ? '<br><span class="small muted">' + esc(x.plan) + '</span>' : '') + '</td><td>' + esc(x.setupName || '–') + ((x.tags || []).length ? '<br><span class="small bad">' + esc(x.tags.join(', ')) + '</span>' : '') + '</td><td>' + (x.side > 0 ? 'Buy' : 'Short') + '</td><td>' + x.qty + '</td><td>' + PR.px(x.entry) + '</td><td>' + PR.px(x.exit) +
         '</td><td>' + esc(x.why) + '</td><td class="' + (x.pnl >= 0 ? 'pnl-up' : 'pnl-dn') + '">' + (x.pnl >= 0 ? '+' : '') + PR.money(x.pnl) + '</td><td>' + (x.r != null ? x.r.toFixed(2) : '–') + '</td></tr>';
     }).join('') + '</table></div>' : '<p class="muted">No trades yet. Your trades and stats from every replay collect here.</p>';
+    if (t.length) h += MP.edge.luckHtml(t.map(function (x) { return x.r; }), 'Replay account: skill or luck?');
     return h + '<p><button class="btn ghost small" data-act="reset">Reset account to ₹1,00,000</button></p>';
   }
   function wireHistory(el) {
@@ -145,6 +152,30 @@
       const a = acct(); saveAcct({ v: 1, start: START_CASH, cash: START_CASH, trades: [], sessions: a.sessions, resets: (a.resets || []).concat([{ day: MP.progress.today(), trades: a.trades.length, pnl: statsOf(a).pnl }]) });
       MP.ui.toast('Replay account reset'); setup(el);
     };
+  }
+
+  /* Walk candles from index `from` (filled at its open) with a stop and target; stop counts first on a candle that touches both.
+     Returns the exit price (or the close at maxJ). */
+  function walk(B, from, side, stop, target, maxJ) {
+    for (let q = from; q <= maxJ; q++) {
+      const k = B[q];
+      if (side > 0) { if (k.l <= stop) return Math.min(stop, k.o); if (k.h >= target) return q > from ? Math.max(target, k.o) : target; }
+      else { if (k.h >= stop) return Math.max(stop, k.o); if (k.l <= target) return q > from ? Math.min(target, k.o) : target; }
+    }
+    return B[maxJ].c;
+  }
+  /* What-ifs for a finished trade, in R before charges. Uses candles after the trade, so only shown after the replay ends. */
+  function postReview(B, t, base) {
+    const per = Math.abs(t.entry - t.stop0); if (!per) return null;
+    const H = base === '1h' ? 70 : 10, maxJ = Math.min(B.length - 1, t.outJ + Math.max(H, t.bars));
+    const R = function (px) { return Math.round((px - t.entry) * t.side / per * 100) / 100; };
+    let best = -Infinity, hit = false;
+    for (let q = t.outJ + 1; q <= Math.min(B.length - 1, t.outJ + H); q++) {
+      best = Math.max(best, t.side > 0 ? B[q].h : -B[q].l);
+      if (t.side > 0 ? B[q].h >= t.target0 : B[q].l <= t.target0) hit = true;
+    }
+    return { keep: R(walk(B, t.inJ, t.side, t.stop0, t.target0, maxJ)), fixed2: R(walk(B, t.inJ, t.side, t.stop0, t.entry + 2 * per * t.side, maxJ)),
+      after: isFinite(best) ? R(t.side > 0 ? best : -best) : null, hitTarget: hit };
   }
 
   /* ================= the replay ================= */
@@ -179,16 +210,69 @@
       if (s.pos) eq += (B[s.cur].c - s.pos.entry) * s.pos.qty * s.pos.side;
       return eq;
     }
-    function closeTrade(price, why, j) {
-      const p = s.pos, a = acct();
-      const pnl = (price - p.entry) * p.qty * p.side, risk = Math.abs(p.entry - p.stop0 != null ? p.entry - p.stop0 : p.entry - p.stop) * p.qty;
-      const tr = { sym: s.sym, tf: s.tf, side: p.side, qty: p.qty, entry: p.entry, exit: price, stop: p.stop, target: p.target, inT: B[p.i].t, outT: B[j].t,
-        bars: j - p.i, why: why, pnl: Math.round(pnl * 100) / 100, r: risk ? Math.round(pnl / risk * 100) / 100 : null, riskPct: p.riskPct, plan: p.plan || '' };
+    /* Market orders fill this much worse (playbook slippage). */
+    function slipped(price, side) { const sl = (MP.playbook.get().costs.slip || 0) / 100; return Math.round(price * (1 + side * sl) * 100) / 100; }
+    function closeTrade(raw, why, j) {
+      const p = s.pos, a = acct(), pb = MP.playbook.get();
+      const price = why === 'Target' ? raw : slipped(raw, -p.side);
+      const per = Math.abs(p.entry - (p.stop0 != null ? p.stop0 : p.stop)), risk = per * p.qty;
+      const gross = (price - p.entry) * p.qty * p.side;
+      /* Shorts in the cash market are intraday only in India; hourly trades closed the same day are intraday too. */
+      const product = p.side < 0 || (s.base === '1h' && B[p.i].t.slice(0, 10) === B[j].t.slice(0, 10)) ? 'MIS' : 'CNC';
+      const costs = pb.costs.on ? MP.playbook.charges(product, p.side, p.qty, p.entry) + MP.playbook.charges(product, -p.side, p.qty, price) : 0;
+      const pnl = gross - costs;
+      let hi = -Infinity, lo = Infinity;
+      for (let q = p.i; q <= j; q++) { hi = Math.max(hi, B[q].h); lo = Math.min(lo, B[q].l); }
+      const mfe = per ? Math.max(0, (p.side > 0 ? hi - p.entry : p.entry - lo) / per) : null, mae = per ? Math.max(0, (p.side > 0 ? p.entry - lo : hi - p.entry) / per) : null;
+      const tags = [];
+      if (!p.setup) tags.push('No setup');
+      if (p.total && p.ticked < p.total) tags.push('Skipped rules');
+      if (p.widened) tags.push('Widened stop');
+      if (p.revenge) tags.push('Revenge trade');
+      const tr = { sym: s.sym, tf: s.tf, side: p.side, qty: p.qty, entry: p.entry, exit: price, stop: p.stop, target: p.target, stop0: p.stop0, target0: p.target0 != null ? p.target0 : p.target,
+        inT: B[p.i].t, outT: B[j].t, inJ: p.i, outJ: j, base: s.base,
+        bars: j - p.i, why: why, gross: Math.round(gross * 100) / 100, costs: Math.round(costs * 100) / 100, slip: Math.round(Math.abs(price - raw) * p.qty * 100) / 100 + (p.slip || 0),
+        pnl: Math.round(pnl * 100) / 100, r: risk ? Math.round(pnl / risk * 100) / 100 : null, riskPct: p.riskPct, plan: p.plan || '',
+        setup: p.setup || null, setupName: p.setupName || '', ticked: p.ticked || 0, total: p.total || 0, conf: p.conf || null, tags: tags,
+        mfe: mfe != null ? Math.round(mfe * 100) / 100 : null, mae: mae != null ? Math.round(mae * 100) / 100 : null, regime: s.regime || null, mood: s.mood || 'any', event: s.event || null };
       a.trades.push(tr); a.cash = statsOf(a).eq; saveAcct(a);
-      s.log.push({ j: j, text: (why === 'Target' ? '🎯 ' : why === 'Stop' ? '🛑 ' : '') + why + ' at ' + PR.px(price) + ': ' + (pnl >= 0 ? '+' : '') + PR.money(pnl) + (tr.r != null ? ' (' + tr.r.toFixed(2) + 'R)' : '') });
+      s.log.push({ j: j, text: (why === 'Target' ? '🎯 ' : why === 'Stop' ? '🛑 ' : '') + why + ' at ' + PR.px(price) + ': ' + (pnl >= 0 ? '+' : '') + PR.money(pnl) + (tr.r != null ? ' (' + tr.r.toFixed(2) + 'R)' : '') + (costs ? ', after ' + PR.money(costs) + ' charges' : '') });
       s.pos = null;
       if (pnl > 0) MP.progress.addXp(5);
       MP.ui.toast((pnl >= 0 ? 'Profit ' : 'Loss ') + PR.money(Math.abs(pnl)) + (tr.r != null ? ' · ' + tr.r.toFixed(2) + 'R' : ''));
+      reviewPanel(a.trades.length - 1, tr);
+    }
+    /* After a trade: MFE/MAE and mistake tags (auto ones pre-ticked). */
+    function reviewPanel(idx, tr) {
+      const box = MP.ui.$('#rform', el); if (!box) return;
+      box.innerHTML = '<div class="rp-review"><b>Trade closed: <span class="' + (tr.pnl >= 0 ? 'pnl-up' : 'pnl-dn') + '">' + (tr.r != null ? (tr.r >= 0 ? '+' : '') + tr.r.toFixed(2) + 'R' : PR.money(tr.pnl)) + '</span></b>' +
+        (tr.mfe != null ? ' · best open profit ' + tr.mfe.toFixed(2) + 'R (MFE) · worst open loss ' + tr.mae.toFixed(2) + 'R (MAE)' : '') +
+        (tr.costs ? ' · charges ' + PR.money(tr.costs) : '') + (tr.slip ? ' · slippage ' + PR.money(tr.slip) : '') +
+        '<p class="small">Be honest: tick any mistake. The process score counts trades with a setup and no mistakes.' + (tr.tags.length ? ' The replay already spotted: <b>' + esc(tr.tags.join(', ')) + '</b>.' : '') + '</p>' +
+        MP.playbook.tagBoxes(tr.tags) + '<p><button class="btn ghost small" data-rv="done">Done</button></p></div>';
+      box.onchange = function (e) {
+        const cb = e.target.closest('[data-tag]'); if (!cb) return;
+        const a = acct(), t = a.trades[idx]; if (!t) return;
+        t.tags = (t.tags || []).filter(function (g) { return g !== cb.dataset.tag; }); if (cb.checked) t.tags.push(cb.dataset.tag);
+        saveAcct(a);
+      };
+      box.onclick = function (e) { if (e.target.closest('[data-rv]')) { box.innerHTML = ''; box.onchange = box.onclick = null; } };
+    }
+    /* Trading limits from the playbook. Returns why a new trade is blocked, or ''. */
+    function blocked() {
+      const g = MP.playbook.get().guard, a = acct();
+      const mine = a.trades.slice(s.n0 != null ? s.n0 : a.trades.length);
+      if (g.maxTrades && mine.length >= g.maxTrades) return 'You reached your limit of ' + g.maxTrades + ' trades for this replay.';
+      const eq0 = s.eq0 || statsOf(a).eq;
+      if (g.maxLossPct && (eq0 - equityNow()) / eq0 * 100 >= g.maxLossPct) return 'You are down ' + ((eq0 - equityNow()) / eq0 * 100).toFixed(1) + '% this replay: your daily loss limit is ' + g.maxLossPct + '%. Stop here and review.';
+      if (g.cooldown && mine.length >= 2) {
+        const l1 = mine[mine.length - 1], l2 = mine[mine.length - 2];
+        if (l1.pnl < 0 && l2.pnl < 0 && l1.outJ != null) {
+          const wait = l1.outJ + g.cooldown - s.cur;
+          if (wait > 0) return 'Two losses in a row: take a breath. New trades open again in ' + MP.ui.plural(wait, 'candle') + '.';
+        }
+      }
+      return '';
     }
     /* One base candle forward: fill a waiting order, then check stop and target. */
     function stepBase() {
@@ -197,13 +281,14 @@
       const k = B[s.cur];
       if (s.order) {
         const o = s.order; s.order = null;
-        const entry = k.o;
+        const entry = slipped(k.o, o.side);
         const bad = o.side > 0 ? (o.stop >= entry || o.target <= entry) : (o.stop <= entry || o.target >= entry);
         if (bad) s.log.push({ j: s.cur, text: 'Order cancelled: price opened at ' + PR.px(entry) + ', past your stop or target.' });
         else {
           const qty = sizeFor(equityNow(), o.riskPct, entry, o.stop);
           if (qty < 1) s.log.push({ j: s.cur, text: 'Order cancelled: the risk is too small for even 1 share.' });
-          else { s.pos = { side: o.side, qty: qty, entry: entry, stop: o.stop, stop0: o.stop, target: o.target, i: s.cur, riskPct: o.riskPct, plan: o.plan }; s.log.push({ j: s.cur, text: (o.side > 0 ? 'Bought ' : 'Shorted ') + qty + ' at ' + PR.px(entry) + ' (next open)' }); }
+          else { s.pos = { side: o.side, qty: qty, entry: entry, stop: o.stop, stop0: o.stop, target: o.target, target0: o.target, i: s.cur, riskPct: o.riskPct, plan: o.plan,
+            setup: o.setup, setupName: o.setupName, ticked: o.ticked, total: o.total, conf: o.conf, revenge: o.revenge, slip: Math.round(Math.abs(entry - k.o) * qty * 100) / 100 }; s.log.push({ j: s.cur, text: (o.side > 0 ? 'Bought ' : 'Shorted ') + qty + ' at ' + PR.px(entry) + ' (next open)' }); }
         }
       }
       if (s.pos) {
@@ -282,10 +367,10 @@
       MP.ui.$('#rhint', el).textContent = tips[chart.tool()] + (s.draws.length ? ' · ' + MP.ui.plural(s.draws.length, 'drawing') : '');
     }
     function drawCtrl() {
-      const left = s.end - s.cur, k = B[s.cur];
+      const left = s.end - s.cur, k = B[s.cur], stop = !s.pos && !s.order ? blocked() : '';
       MP.ui.$('#rctrl', el).innerHTML = (left > 0 ? '<button class="btn" data-act="next">Next ' + s.tf + ' ▶</button><button class="btn ghost" data-act="next5">+5 ▶▶</button>' +
         '<button class="btn ghost" data-act="auto">' + (auto ? '⏸ Pause' : '▶ Auto') + '</button><span class="jump"><input type="number" id="rjump" min="1" max="500" value="10" aria-label="Candles to skip"><button class="btn ghost small" data-act="jump">Skip ahead</button></span>' : '') +
-        (!s.pos && !s.order && left > 0 ? '<button class="btn buy" data-act="buy">Buy</button><button class="btn sell" data-act="sell">Sell short</button>' : '') +
+        (!s.pos && !s.order && left > 0 ? (stop ? '<span class="rp-block">🛑 ' + esc(stop) + '</span>' : '<button class="btn buy" data-act="buy">Buy</button><button class="btn sell" data-act="sell">Sell short</button>') : '') +
         (s.pos ? '<button class="btn ghost" data-act="exit">Close at ' + PR.px(k.c) + '</button>' : '') +
         '<button class="btn ghost" data-act="end">' + (left > 0 ? 'End replay' : 'See results') + '</button>';
       let h = '';
@@ -341,6 +426,20 @@
       };
     }
 
+    /* ---------- setup picker for the order form ---------- */
+    function rulesHtml(id) {
+      const st = MP.playbook.setup(id);
+      if (!st) return '<p class="small muted">No setup: the trade will be tagged "No setup". Fine for exploring, but it will not count as a clean trade.</p>';
+      return '<p class="small">Tick each rule that is met <b>right now</b>:</p><div class="rp-rules">' + st.rules.map(function (r, k) { return '<label><input type="checkbox" data-rule="' + k + '"> ' + esc(r) + '</label>'; }).join('') + '</div>';
+    }
+    function setupFields(side) {
+      const list = MP.playbook.get().setups.filter(function (x) { return x.side === 'both' || (x.side === 'long') === (side > 0); });
+      return '<label>Setup<select id="fsetup">' + list.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.name) + '</option>'; }).join('') + '<option value="">No setup</option></select></label>' +
+        '<label>Confidence<select id="fconf"><option value="">–</option><option value="low">Low</option><option value="mid">Medium</option><option value="high">High</option></select></label>' +
+        '<div class="full" id="frules">' + rulesHtml(list.length ? list[0].id : '') + '</div>' +
+        '<p class="full small muted"><a href="#playbook/setups">Edit your setups</a></p>';
+    }
+
     /* ---------- order form ---------- */
     function orderForm(side, modify) {
       const k = B[s.cur], cs = series(s.tf);
@@ -352,6 +451,7 @@
       const box = MP.ui.$('#rform', el);
       box.innerHTML = '<div class="rp-form"><label>Stop loss<input type="number" step="0.05" id="fsl" value="' + stop0 + '"></label><label>Target<input type="number" step="0.05" id="ftg" value="' + tgt0 + '"></label>' +
         (modify ? '' : '<label>Risk per trade<select id="frisk"><option value="0.5">0.5% of account</option><option value="1" selected>1% of account</option><option value="2">2% of account</option></select></label>' +
+          setupFields(side) +
           '<label class="full">Why this trade? (optional, saved with it)<input type="text" id="fplan" maxlength="120" placeholder="e.g. hammer at support on 1D, RSI oversold"></label>') +
         '<div class="full" id="fcalc"></div><div class="full"><button class="btn ' + (side > 0 ? 'buy' : 'sell') + '" id="fgo">' + (modify ? 'Save' : side > 0 ? 'Place buy order' : 'Place short order') + '</button> <button class="btn ghost" id="fx">Cancel</button></div>' +
         (modify ? '' : '<p class="full small muted">The stop starts just past the last 3 candles on this timeframe and the target at 2× the risk. Change them to your own levels.</p>') + '</div>';
@@ -367,11 +467,21 @@
         MP.ui.$('#fgo', box).disabled = !ok || qty < 1;
       }
       MP.ui.$$('input,select', box).forEach(function (q) { q.oninput = calc; });
+      box.onchange = box.onclick = null;
+      const ssel = MP.ui.$('#fsetup', box);
+      if (ssel) ssel.onchange = function () { MP.ui.$('#frules', box).innerHTML = rulesHtml(ssel.value); };
       calc();
       MP.ui.$('#fx', box).onclick = function () { box.innerHTML = ''; };
       MP.ui.$('#fgo', box).onclick = function () {
-        if (modify) { s.pos.stop = +MP.ui.$('#fsl', box).value; s.pos.target = +MP.ui.$('#ftg', box).value; s.log.push({ j: s.cur, text: 'Moved stop to ' + PR.px(s.pos.stop) + ', target to ' + PR.px(s.pos.target) }); box.innerHTML = ''; update(true); return; }
-        s.order = { side: side, stop: +MP.ui.$('#fsl', box).value, target: +MP.ui.$('#ftg', box).value, riskPct: +MP.ui.$('#frisk', box).value, plan: MP.ui.$('#fplan', box).value.trim() };
+        if (modify) {
+          const ns = +MP.ui.$('#fsl', box).value;
+          if (s.pos.side > 0 ? ns < s.pos.stop : ns > s.pos.stop) { s.pos.widened = true; MP.ui.toast('Stop moved further away: tagged "Widened stop"'); }
+          s.pos.stop = ns; s.pos.target = +MP.ui.$('#ftg', box).value; s.log.push({ j: s.cur, text: 'Moved stop to ' + PR.px(s.pos.stop) + ', target to ' + PR.px(s.pos.target) }); box.innerHTML = ''; update(true); return; }
+        const sid = MP.ui.$('#fsetup', box).value, st = MP.playbook.setup(sid), rb = MP.ui.$$('[data-rule]', box);
+        const rp = +MP.ui.$('#frisk', box).value, a = acct(), last = a.trades.slice(s.n0 != null ? s.n0 : a.trades.length).pop();
+        s.order = { side: side, stop: +MP.ui.$('#fsl', box).value, target: +MP.ui.$('#ftg', box).value, riskPct: rp, plan: MP.ui.$('#fplan', box).value.trim(),
+          setup: st ? st.id : null, setupName: st ? st.name : '', total: rb.length, ticked: rb.filter(function (c) { return c.checked; }).length, conf: MP.ui.$('#fconf', box).value || null,
+          revenge: !!(last && last.pnl < 0 && last.outJ != null && s.cur - last.outJ <= 3 && rp > (last.riskPct || 0)) };
         box.innerHTML = '';
         stepBase(); update(true);
       };
@@ -381,9 +491,11 @@
     function finish() {
       stopAuto();
       if (s.pos) closeTrade(B[s.cur].c, 'Replay ended', s.cur);
-      const a = acct(); a.sessions = (a.sessions || 0) + 1; saveAcct(a);
+      const a = acct(); a.sessions = (a.sessions || 0) + 1;
       MP.store.set('replay', null);
       const mine = a.trades.filter(function (t) { return t.sym === s.sym && t.inT >= B[s.start].t && t.inT <= B[s.cur].t; });
+      mine.forEach(function (t) { if (t.inJ != null && B[t.inJ] && B[t.inJ].t === t.inT) t.post = postReview(B, t, s.base); });
+      saveAcct(a);
       const pnl = mine.reduce(function (x, t) { return x + t.pnl; }, 0);
       const move = (B[s.cur].c - B[s.start].c) / B[s.start].c * 100;
       if (chart) chart.destroy();
@@ -391,6 +503,8 @@
       const sp = PR.spec(Dd, Math.max(0, d0 - 40), di, { height: 220, highlight: [[d0, di]] });
       el.innerHTML = '<div class="result"><div class="big">' + (pnl >= 0 ? '+' : '') + PR.money(pnl) + '</div><p>' + MP.ui.plural(mine.length, 'trade') + ' in this replay. Buy and hold over the same time would have moved ' + (move >= 0 ? '+' : '') + move.toFixed(1) + '%.</p></div>' +
         '<div class="svgwrap">' + MP.ui.svg(sp) + '</div>' + PR.reveal(MP.market.get(s.sym, '1d'), Math.max(0, d0 - 40), di) +
+        (s.regime ? '<p class="src">Market mood of this stretch: <b>' + esc(MP.regime.name(s.regime === 'event' ? 'event' : s.regime)) + '</b>' + (s.event ? ' (' + esc(s.event) + ')' : '') + '</p>' : '') +
+        exitReviewHtml(mine) +
         '<p><button class="btn" data-act="again">New replay</button></p><div class="kpis">' + kpis(statsOf(a)) + '</div>' + historyBlock(a);
       el.onclick = null;
       MP.ui.$('[data-act=again]', el).onclick = function () { setup(el); };
@@ -400,6 +514,22 @@
       MP.ui.refresh();
     }
 
+    function exitReviewHtml(ts) {
+      const rv = ts.filter(function (t) { return t.post; });
+      if (!rv.length) return '';
+      const f = function (x) { return x == null ? '–' : (x >= 0 ? '+' : '') + x.toFixed(2) + 'R'; };
+      return '<h2>Exit review</h2><p class="small muted">Now that the future is visible: what each trade made, against leaving your first stop and target alone and a plain 2R target. "After exit" is the best price reached in the ' + (s.base === '1h' ? '70 hours' : '10 days') + ' after you were out.</p>' +
+        '<div class="tscroll"><table class="tlog"><tr><th>Trade</th><th>You got</th><th>MFE / MAE</th><th>Left alone</th><th>Plain 2R</th><th>After exit</th><th>Lesson</th></tr>' + rv.map(function (t) {
+          const p = t.post;
+          let lesson = '';
+          if (t.why === 'Closed by you' && p.keep > t.r + 0.3) lesson = 'Closed early: leaving it alone paid ' + f(p.keep - t.r) + ' more.';
+          else if (t.why === 'Closed by you' && p.keep < t.r - 0.3) lesson = 'Good exit: the plan would have done worse.';
+          else if (t.why === 'Stop' && p.hitTarget) lesson = 'Stopped, then the target was hit: was the stop inside normal noise?';
+          else if (t.mfe >= 1 && t.r < 0) lesson = 'Was +' + t.mfe.toFixed(1) + 'R in profit, then lost: consider a trailing or breakeven stop.';
+          else if (t.why === 'Target' && p.after > 2) lesson = 'Target hit, and price kept going: a trailing stop could have caught more.';
+          return '<tr><td>' + (t.side > 0 ? 'Long ' : 'Short ') + esc(t.inT.slice(5)) + '<br><span class="small muted">' + esc(t.why) + '</span></td><td class="' + (t.r >= 0 ? 'pnl-up' : 'pnl-dn') + '">' + f(t.r) + '</td><td>' + f(t.mfe) + ' / ' + f(-t.mae) + '</td><td>' + f(p.keep) + '</td><td>' + f(p.fixed2) + '</td><td>' + f(p.after) + '</td><td class="small">' + esc(lesson) + '</td></tr>';
+        }).join('') + '</table></div>';
+    }
     function stopAuto() { if (auto) { clearInterval(auto); auto = null; } }
     el.onclick = function (e) {
       const tfb = e.target.closest('[data-tf]');

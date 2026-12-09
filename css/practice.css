@@ -122,3 +122,23 @@ html[data-theme=dark] .seg button.on { color: #06101f; }
 .jump { display: inline-flex; gap: 4px; align-items: center; }
 .jump input { width: 60px; font: inherit; padding: 6px; border: 1px solid var(--line2, #cbd5e1); border-radius: 8px; background: var(--card); color: var(--ink); }
 @media (max-width: 600px) { .rp-chart { height: 55vh; min-height: 300px; } .seg button { padding: 6px 9px; } }
+
+/* playbook & review, replay additions, hold-or-exit */
+.practice .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.practice .tags label { display: inline-flex; align-items: center; gap: 5px; font-size: 13.5px; border: 1.5px solid var(--line2); border-radius: 99px; padding: 4px 10px; cursor: pointer; color: var(--ink); }
+.practice .tags input { margin: 0; }
+.rp-rules { display: flex; flex-direction: column; gap: 4px; margin: 4px 0; }
+.rp-rules label { flex-direction: row !important; align-items: flex-start; gap: 8px !important; font-size: 14px !important; color: var(--ink) !important; }
+.rp-rules input { width: auto !important; margin-top: 3px; }
+.rp-review { background: var(--soft2, #f8fafc); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 8px 0; font-size: 14px; }
+.rp-block { align-self: center; font-size: 14px; color: var(--red); font-weight: 600; max-width: 100%; }
+.tagc { display: inline-block; font-size: 11.5px; font-weight: 600; border-radius: 99px; padding: 1px 8px; margin: 2px 2px 0 0; background: var(--soft); }
+.tagc.bad { background: #ffe4e6; color: #9f1239; } .tagc.good { background: #dcfce7; color: #166534; }
+html[data-theme=dark] .tagc.bad { background: #4c0519; color: #fecdd3; } html[data-theme=dark] .tagc.good { background: #052e16; color: #bbf7d0; }
+.pb-tr { border-bottom: 1px solid var(--line); padding: 6px 0; }
+.pb-tr summary { cursor: pointer; font-size: 14px; line-height: 1.5; }
+.pb-tags { margin: 8px 0; }
+.pb-setup { margin: 10px 0; gap: 6px; }
+.pb-setup textarea { font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid var(--line2); border-radius: 8px; width: 100%; color: var(--ink); background: var(--card); resize: vertical; }
+.pb-setup:hover { border-color: var(--line); }
+.rp-form label > span:first-child input[type=checkbox] { width: auto; }
