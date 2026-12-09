@@ -11,8 +11,14 @@
      fill:      {upper:[], lower:[], color} shaded area between two series
      panes:     [{kind:'volume'|'rsi'|'macd'|'line', ...}]
      height:    price pane height (default 260)
+     padR:      right margin for labels (default 150)
+     axis:      true to print prices on the grid lines
+     lineOnly:  true to skip drawing candles (for a plain line chart via overlays)
+     dim:       [from, to] candles drawn faded (e.g. the future after a reveal)
      slots:     total candle slots on the x axis (default candles.length); extra slots stay empty
-   } */
+   }
+   The <svg> carries data-geo (JSON) so clicks can be turned into candle
+   index and price: i = (x - padL) / slot - 0.5, price = hi - (y - padT) / H1 * (hi - lo). */
 window.MP = window.MP || {};
 
 MP.COLORS = {
@@ -26,7 +32,7 @@ MP.chart = function (spec) {
   const cs = spec.candles;
   const n = cs.length;
   const W = spec.width || 640;
-  const padL = 8, padR = 150, padT = 26, padB = 26;
+  const padL = 8, padR = spec.padR != null ? spec.padR : 150, padT = 26, padB = 26;
   const plotW = W - padL - padR;
   const slot = plotW / Math.max(n, spec.slots || 0); /* spec.slots: leave empty room on the right */
   const bodyW = Math.max(2, Math.min(18, slot * 0.62));
@@ -50,12 +56,17 @@ MP.chart = function (spec) {
   const esc = function (s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
 
   const svg = [];
-  svg.push('<svg viewBox="0 0 ' + W + ' ' + H + '" class="mp-chart" role="img" xmlns="http://www.w3.org/2000/svg" font-family="system-ui, sans-serif">');
+  const geo = JSON.stringify({ padL: padL, padT: padT, W: W, H: H, H1: H1, slot: slot, lo: lo, hi: hi, n: n });
+  svg.push('<svg viewBox="0 0 ' + W + ' ' + H + '" class="mp-chart" data-geo=\'' + geo + '\' role="img" xmlns="http://www.w3.org/2000/svg" font-family="system-ui, sans-serif">');
 
   // grid
   for (let g = 0; g <= 4; g++) {
     const yy = padT + g * H1 / 4;
     svg.push('<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + f(yy) + '" y2="' + f(yy) + '" stroke="' + K.grid + '" stroke-width="1"/>');
+    if (spec.axis) {
+      const pv = hi - g * (hi - lo) / 4;
+      svg.push('<text x="' + (W - padR + 4) + '" y="' + f(yy + 4) + '" font-size="10" fill="' + K.gray + '">' + (pv >= 1000 ? Math.round(pv).toLocaleString('en-IN') : pv.toFixed(pv >= 100 ? 1 : 2)) + '</text>');
+    }
   }
 
   // highlights
@@ -90,11 +101,14 @@ MP.chart = function (spec) {
   });
 
   // candles
-  cs.forEach(function (c, i) {
+  const dim = spec.dim || [Infinity, -1];
+  if (!spec.lineOnly) cs.forEach(function (c, i) {
     const col = c.c > c.o ? K.up : c.c < c.o ? K.down : K.flat;
     const top = y(Math.max(c.o, c.c)), bot = y(Math.min(c.o, c.c));
+    if (i === dim[0]) svg.push('<g opacity="0.45">');
     svg.push('<line x1="' + f(x(i)) + '" x2="' + f(x(i)) + '" y1="' + f(y(c.h)) + '" y2="' + f(y(c.l)) + '" stroke="' + col + '" stroke-width="1.4"/>');
     svg.push('<rect x="' + f(x(i) - bodyW / 2) + '" y="' + f(top) + '" width="' + f(bodyW) + '" height="' + f(Math.max(1.2, bot - top)) + '" fill="' + col + '"/>');
+    if (i === Math.min(dim[1], n - 1)) svg.push('</g>');
   });
 
   // horizontal lines
