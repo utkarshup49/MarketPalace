@@ -16,7 +16,11 @@ where Varsity is silent. Differences are called out on each page.
 - Spaced revision: tick "I revised this today" on a topic. It reminds you after 1 day, then 3, 7, and then at least every 15 days.
   The clock restarts from your last tick, even an early one. Each topic shows the revision count, last tick, days since, days to go and next date.
   Due topics show in a popup when you open the site, on the dashboard and in the sidebar.
-- Progress is stored in the browser's localStorage (`js/progress.js`), so it is per device and browser.
+- Mistake journal (`#mistakes`): every wrong answer comes back for review after 1, 3, 7 and 15 days; 3 right in a row = fixed.
+- Weekly report (`#report`): accuracy by pattern, worst first, compared with last week.
+- Dark mode (the ☾/☀ button: auto, then dark or light) and an installable offline app (`manifest.webmanifest`, `sw.js`).
+- All saved data goes through `js/store.js` (`MP.store`), the single place device sync plugs into. Answers go through `MP.track.answer` (`js/track.js`).
+- Extra pages live in `js/pages/*.js` and register with `MP.page({ id, title, nav, render })`.
 
 ## Run it
 No build step. Open `index.html` in a browser, or serve the folder:

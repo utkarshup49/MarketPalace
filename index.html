@@ -5,14 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MarketPractice: Learn</title>
 <meta name="claude:search" content="A technical analysis learning site for market beginners. Each candlestick pattern, chart pattern and indicator gets its full trading conditions (prior trend, shape rules, confirmation, entry, stop loss, target, failure cases), a drawn textbook diagram and real-world variations, plus step-by-step lessons, drills, checkpoint quizzes, a practice game and spaced revision reminders. Like a pattern encyclopedia or a Varsity-style course with charts.">
+<meta name="theme-color" content="#0f172a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MarketPractice">
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/practice.css">
+<script>/* Apply the saved theme before the page draws (no flash). js/theme.js owns the setting. */
+try { var t = (JSON.parse(localStorage.getItem('mp.settings') || '{}') || {}).theme || 'auto';
+  document.documentElement.dataset.theme = (t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches)) ? 'dark' : 'light'; } catch (e) {}</script>
 </head>
 <body>
 <header class="top">
   <button id="menu" aria-label="Menu">☰</button>
   <a href="#" class="brand">MarketPractice <span>Learn</span></a>
   <span id="xp" class="xp"></span>
+  <button id="theme" class="themebtn" aria-label="Switch theme">☾</button>
 </header>
 <div class="layout">
   <nav id="nav"></nav>
@@ -25,6 +35,8 @@
 <script src="js/chart.js"></script>
 <script src="js/store.js"></script>
 <script src="js/track.js"></script>
+<script src="js/theme.js"></script>
+<script src="js/pwa.js"></script>
 <script src="js/progress.js"></script>
 <script src="js/content/scene.js"></script>
 <script src="js/content/basics.js"></script>
