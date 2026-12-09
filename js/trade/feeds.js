@@ -1,0 +1,197 @@
+/* MP.tr.feeds: delayed market prices and candles for paper trading.
+   Never invents a price: when no source answers, it says so and you type the price.
+     Crypto spot + perpetuals: Binance public API, straight from the browser (live).
+     NSE stocks, indices, US stocks: Yahoo Finance via your price proxy (delayed).
+     NSE futures/options: NSE website via the proxy, best effort (often blocked).
+     MCX: no free source; type the price.
+   The proxy URL is saved in ptrade.settings.proxy (see docs/price-proxy-setup.md). */
+var MP = (typeof window !== 'undefined' ? window : globalThis).MP = (typeof window !== 'undefined' ? window : globalThis).MP || {};
+MP.tr = MP.tr || {};
+(function () {
+  const R = MP.tr.rules;
+  const cache = {}; /* key -> { at, val } */
+  const TTL = 20000;
+
+  function proxy() { const s = (MP.tr.data && MP.tr.data.settings()) || {}; return (s.proxy || '').replace(/\/+$/, ''); }
+  function getJSON(url, ms) {
+    const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = setTimeout(function () { if (ctl) ctl.abort(); }, ms || 12000);
+    return fetch(url, ctl ? { signal: ctl.signal } : {}).then(function (r) {
+      clearTimeout(timer);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }, function (e) { clearTimeout(timer); throw e; });
+  }
+  function cached(k, fn, ttl) {
+    const c = cache[k];
+    if (c && Date.now() - c.at < (ttl || TTL)) return c.p;
+    const p = fn().catch(function (e) { delete cache[k]; throw e; });
+    cache[k] = { at: Date.now(), p: p };
+    return p;
+  }
+  function yahooSym(inst) {
+    if (inst.m === 'NSE') return inst.sym.indexOf('.') > 0 || inst.sym[0] === '^' ? inst.sym : inst.sym + '.NS';
+    if (inst.m === 'US') return inst.sym;
+    return null;
+  }
+  function undYahoo(und) { return R.INDEX[und] ? R.INDEX[und].yahoo : und + '.NS'; }
+
+  /* ---- Binance ---- */
+  const BIN = ['https://api.binance.com', 'https://data-api.binance.vision'];
+  const FAPI = 'https://fapi.binance.com';
+  function binance(path) {
+    return getJSON(BIN[0] + path).catch(function () { return getJSON(BIN[1] + path); });
+  }
+
+  /* ---- quote ----
+     Resolves { price, ts, src, delayed, note } or rejects with a message for the user. */
+  function quote(inst) {
+    const k = R.key(inst);
+    return cached('q:' + k, function () { return quote0(inst).catch(function (e) {
+      if (e && (e.name === 'TypeError' || e.name === 'AbortError')) throw new Error('Could not reach the price source (offline, blocked or slow). Type the price yourself.');
+      throw e;
+    }); });
+  }
+  function quote0(inst) {
+    {
+      if (inst.m === 'CRYPTO') return binance('/api/v3/ticker/price?symbol=' + inst.sym).then(function (j) {
+        return { price: +j.price, ts: Date.now(), src: 'Binance spot', delayed: false };
+      });
+      if (inst.m === 'PERP') return Promise.all([getJSON(FAPI + '/fapi/v1/ticker/price?symbol=' + inst.sym), getJSON(FAPI + '/fapi/v1/premiumIndex?symbol=' + inst.sym)]).then(function (a) {
+        return { price: +a[0].price, ts: a[0].time || Date.now(), mark: +a[1].markPrice, funding: +a[1].lastFundingRate, nextFunding: a[1].nextFundingTime, src: 'Binance futures', delayed: false };
+      }, function () {
+        /* Binance futures is blocked in some countries and networks: fall back to the spot price, and say so. */
+        return binance('/api/v3/ticker/price?symbol=' + inst.sym).then(function (j) {
+          return { price: +j.price, ts: Date.now(), src: 'Binance SPOT price (the futures API could not be reached, so the perpetual price may differ slightly)', delayed: false, spotFallback: true };
+        });
+      });
+      if (inst.m === 'NSE' || inst.m === 'US') return yahooQuote(yahooSym(inst));
+      if (inst.m === 'NFO') return nseDerivative(inst);
+      return Promise.reject(new Error('No free price source for MCX. Type the price from your broker app or mcxindia.com.'));
+    }
+  }
+  function needProxy() { return new Error('Prices for this market need the price proxy. Set it up in Settings, or type the price.'); }
+  function yahooQuote(sym) {
+    const p = proxy(); if (!p) return Promise.reject(needProxy());
+    return getJSON(p + '/yahoo/chart?symbol=' + encodeURIComponent(sym) + '&range=1d&interval=1m').then(function (j) {
+      const r = j.chart && j.chart.result && j.chart.result[0];
+      if (!r || r.meta.regularMarketPrice == null) throw new Error('Yahoo has no price for ' + sym);
+      const ts = r.meta.regularMarketTime * 1000;
+      return { price: r.meta.regularMarketPrice, ts: ts, src: 'Yahoo Finance', delayed: true, currency: r.meta.currency, name: r.meta.longName || r.meta.shortName };
+    });
+  }
+  /* Index or stock value for an F&O underlying */
+  function underlying(und) { return cached('u:' + und, function () { return yahooQuote(undYahoo(und)); }); }
+
+  const MON = { Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11 };
+  function nseDate(s) { const m = /^(\d{1,2})-(\w{3})-(\d{4})$/.exec(s || ''); return m ? new Date(Date.UTC(+m[3], MON[m[2]], +m[1])).toISOString().slice(0, 10) : null; }
+  /* All futures and options of an underlying from NSE (best effort). */
+  function nseChain(und) {
+    const p = proxy(); if (!p) return Promise.reject(needProxy());
+    return cached('nse:' + und, function () {
+      return getJSON(p + '/nse/quote-derivative?symbol=' + encodeURIComponent(und)).then(function (j) {
+        if (!j || !Array.isArray(j.stocks)) throw new Error('NSE did not answer (it often blocks cloud servers). Type the price from your broker app.');
+        const rows = j.stocks.map(function (x) {
+          const m = x.metadata || {}, ti = (x.marketDeptOrderBook || {}).tradeInfo || {};
+          const type = /Futures/.test(m.instrumentType) ? 'FUT' : m.optionType === 'Call' ? 'CE' : m.optionType === 'Put' ? 'PE' : null;
+          return { type: type, expiry: nseDate(m.expiryDate), strike: +m.strikePrice || 0, price: m.lastPrice, lot: ti.marketLot || null };
+        }).filter(function (r) { return r.type && r.expiry; });
+        return { rows: rows, und: j.underlyingValue, ts: Date.now() };
+      }, function (e) {
+        throw new Error('NSE did not answer (' + (e.message || 'error') + '; it often blocks cloud servers). Type the price from your broker app.');
+      });
+    }, 30000);
+  }
+  function nseDerivative(inst) {
+    return nseChain(inst.und).then(function (c) {
+      const r = c.rows.filter(function (x) { return x.type === inst.type && x.expiry === inst.expiry && (inst.type === 'FUT' || Math.abs(x.strike - inst.strike) < 1e-6); })[0];
+      if (!r || !(r.price > 0)) throw new Error('NSE has no traded price for this contract. Type the price.');
+      return { price: r.price, ts: c.ts, src: 'NSE website', delayed: true, und: c.und, lot: r.lot };
+    });
+  }
+
+  /* ---- candles since a time, for pending orders and liquidations ----
+     Resolves [{t,o,h,l,c}] oldest first, or [] when there is no candle source. */
+  function candles(inst, since) {
+    const age = Date.now() - since;
+    if (inst.m === 'CRYPTO' || inst.m === 'PERP') {
+      const iv = age < 15 * 3600e3 ? '1m' : age < 9 * 86400e3 ? '15m' : '1h';
+      const path = (inst.m === 'PERP' ? '/fapi/v1/klines' : '/api/v3/klines') + '?symbol=' + inst.sym + '&interval=' + iv + '&limit=1000&startTime=' + since;
+      const spotPath = '/api/v3/klines' + path.slice(path.indexOf('?'));
+      const get = inst.m === 'PERP' ? getJSON(FAPI + path).catch(function () { return binance(spotPath); }) : binance(path);
+      return get.then(function (a) { return a.map(function (k) { return { t: k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4] }; }); });
+    }
+    const sym = yahooSym(inst);
+    if (!sym || !proxy()) return Promise.resolve([]);
+    return yahooCandles(sym, since, Date.now(), age < 6 * 86400e3 ? '1m' : age < 55 * 86400e3 ? '5m' : '1h');
+  }
+  function yahooCandles(sym, from, to, iv) {
+    const p = proxy(); if (!p) return Promise.reject(needProxy());
+    return cached('c:' + sym + from + iv, function () {
+      return getJSON(p + '/yahoo/chart?symbol=' + encodeURIComponent(sym) + '&interval=' + iv + '&period1=' + Math.floor(from / 1000) + '&period2=' + Math.ceil(to / 1000));
+    }, 30000).then(function (j) {
+      const r = j.chart && j.chart.result && j.chart.result[0];
+      if (!r || !r.timestamp) return [];
+      const q = r.indicators.quote[0], out = [];
+      r.timestamp.forEach(function (t, i) { if (q.open[i] != null && q.high[i] != null) out.push({ t: t * 1000, o: q.open[i], h: q.high[i], l: q.low[i], c: q.close[i] }); });
+      return out;
+    });
+  }
+  /* Price at an IST time on a date (the open of the candle starting then), for square-off. */
+  function priceAt(inst, date, minutes) {
+    const sym = inst.m === 'NFO' ? null : yahooSym(inst);
+    if (!sym) return Promise.reject(new Error('no candles'));
+    const t = R.istTs(date, minutes);
+    return yahooCandles(sym, t - 30 * 60e3, t + 30 * 60e3, Date.now() - t < 6 * 86400e3 ? '1m' : '5m').then(function (cs) {
+      const c = cs.filter(function (x) { return x.t >= t; })[0] || cs[cs.length - 1];
+      if (!c) throw new Error('no candle');
+      return { price: c.t >= t ? c.o : c.c, ts: c.t };
+    });
+  }
+  /* Underlying close on an expiry date (for settling index/stock options and futures). */
+  function closeOn(und, date) {
+    const t = R.istTs(date, 0);
+    return yahooCandles(undYahoo(und), t, t + 86400e3, '1d').then(function (cs) {
+      const c = cs[cs.length - 1];
+      if (!c || R.istDate(c.t) !== date) throw new Error('no close yet');
+      return c.c;
+    });
+  }
+  /* Binance funding history: [{t, rate, mark}] */
+  function funding(sym, since) {
+    return getJSON(FAPI + '/fapi/v1/fundingRate?symbol=' + sym + '&startTime=' + since + '&limit=1000').then(function (a) {
+      return a.map(function (f) { return { t: f.fundingTime, rate: +f.fundingRate, mark: +f.markPrice }; }).filter(function (f) { return f.mark > 0; });
+    });
+  }
+  /* Symbol search. market: NSE | US | CRYPTO | PERP */
+  function search(market, q) {
+    q = (q || '').trim();
+    if (!q) return Promise.resolve([]);
+    if (market === 'CRYPTO' || market === 'PERP') {
+      return cached('ex:' + market, function () {
+        /* the all-prices list is much smaller than exchangeInfo */
+        return (market === 'PERP' ? getJSON(FAPI + '/fapi/v1/ticker/price') : binance('/api/v3/ticker/price')).then(function (a) {
+          return a.filter(function (s) { return /USDT$/.test(s.symbol) && !/_/.test(s.symbol); }).map(function (s) { return { sym: s.symbol, name: s.symbol.replace(/USDT$/, '') + ' / USDT' }; });
+        });
+      }, 3600e3).then(function (all) {
+        const u = q.toUpperCase();
+        return all.filter(function (s) { return s.sym.indexOf(u) === 0; }).concat(all.filter(function (s) { return s.sym.indexOf(u) > 0; })).slice(0, 10);
+      });
+    }
+    const p = proxy(); if (!p) return Promise.reject(needProxy());
+    return getJSON(p + '/yahoo/search?q=' + encodeURIComponent(q)).then(function (j) {
+      return (j.quotes || []).filter(function (x) {
+        if (market === 'NSE') return x.exchange === 'NSI';
+        return ['NMS', 'NYQ', 'NGM', 'NCM', 'ASE', 'PCX', 'BTS'].indexOf(x.exchange) >= 0 && (x.quoteType === 'EQUITY' || x.quoteType === 'ETF');
+      }).map(function (x) { return { sym: market === 'NSE' ? x.symbol.replace(/\.NS$/, '') : x.symbol, name: x.longname || x.shortname || x.symbol }; });
+    });
+  }
+  function testProxy(url) {
+    return getJSON(url.replace(/\/+$/, '') + '/yahoo/chart?symbol=%5ENSEI&range=1d&interval=5m', 15000).then(function (j) {
+      const m = j.chart.result[0].meta; return 'Working: NIFTY 50 = ' + m.regularMarketPrice;
+    });
+  }
+
+  MP.tr.feeds = { quote: quote, underlying: underlying, nseChain: nseChain, candles: candles, priceAt: priceAt, closeOn: closeOn,
+    funding: funding, search: search, testProxy: testProxy, hasProxy: function () { return !!proxy(); }, clear: function () { Object.keys(cache).forEach(function (k) { delete cache[k]; }); } };
+})();

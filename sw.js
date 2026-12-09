@@ -3,7 +3,7 @@
    Every file the site loads is saved as it is used, so new files need no list.
    Bump VERSION only to force-clear old copies. */
 const VERSION = 'mp-v1';
-const CORE = ['./', 'index.html', 'css/style.css', 'manifest.webmanifest', 'icons/icon-192.png'];
+const CORE = ['./', 'index.html', 'trade.html', 'css/style.css', 'manifest.webmanifest', 'icons/icon-192.png'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(VERSION).then(function (c) {
