@@ -107,3 +107,11 @@ volume drill (`#volume-drill`). Daily NSE data for 6 years; VWAP uses 15-minute 
 which Yahoo only keeps for about 60 days, so re-running replaces those with recent days.
 The maths in the script mirrors `js/indicators.js` (ATR/SuperTrend like TradingView,
 VWAP like Varsity, pivots like Kite: a daily chart uses the previous month's levels).
+
+### Strategy tester (`#rule-test`)
+Build a rule from menus (a pattern from the data files and/or RSI, MACD, moving-average, price-vs-MA,
+volume and Bollinger conditions; long or short; stop, target, max hold; Zerodha charges and slippage)
+and run it over every bundled chart. Signals are read on a candle's close and filled at the next open;
+one trade at a time per symbol; a candle touching both stop and target counts as the stop.
+Engine: `js/practice/ruletest-engine.js` (tests: `node scripts/test_ruletest.js`); page: `js/practice/ruletest.js`;
+saved rules: `MP.store` doc `ruleTests`.
