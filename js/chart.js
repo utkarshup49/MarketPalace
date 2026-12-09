@@ -11,6 +11,7 @@
      fill:      {upper:[], lower:[], color} shaded area between two series
      panes:     [{kind:'volume'|'rsi'|'macd'|'line', ...}]
      height:    price pane height (default 260)
+     slots:     total candle slots on the x axis (default candles.length); extra slots stay empty
    } */
 window.MP = window.MP || {};
 
@@ -27,7 +28,7 @@ MP.chart = function (spec) {
   const W = spec.width || 640;
   const padL = 8, padR = 150, padT = 26, padB = 26;
   const plotW = W - padL - padR;
-  const slot = plotW / n;
+  const slot = plotW / Math.max(n, spec.slots || 0); /* spec.slots: leave empty room on the right */
   const bodyW = Math.max(2, Math.min(18, slot * 0.62));
   const H1 = spec.height || 260;
   const panes = spec.panes || [];
