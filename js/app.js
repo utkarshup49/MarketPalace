@@ -174,6 +174,8 @@
         b.onclick = function () {
           const right = +b.dataset.k === it.correct;
           if (right) { st.score++; P.addXp(3); }
+          if (it.topic) MP.track.answer({ topic: it.topic, ok: right, source: opts.source || 'practice', key: it.key,
+            card: { q: it.q, options: it.options, correct: it.correct, explain: it.explain, chosen: +b.dataset.k, ref: it.ref, spec: it.ref ? undefined : it.spec, full: it.ref ? undefined : it.full } });
           $$('.ans', el).forEach(function (x) { x.disabled = true; if (+x.dataset.k === it.correct) x.classList.add('right'); });
           if (!right) b.classList.add('wrong');
           $('.fb', el).innerHTML = '<p class="' + (right ? 'good' : 'bad') + '">' + (right ? 'Correct. ' : 'Not quite. ') + it.explain + '</p>' +
@@ -188,9 +190,9 @@
   const KIND_OPTS = ['Still valid', 'Counts, but weak or no trade', 'Does not count'];
   const KIND_IDX = { valid: 0, weak: 1, invalid: 2 };
   function variantItems(t) {
-    return t.variants.map(function (v) {
+    return t.variants.map(function (v, vi) {
       const spec = v.spec();
-      return { q: 'Does this count as a <b>' + esc(t.name) + '</b>?', spec: bare(spec, true), full: spec, options: KIND_OPTS, correct: KIND_IDX[v.kind],
+      return { topic: t.id, key: 'variant:' + t.id + ':' + vi, ref: { type: 'variant', topic: t.id, i: vi }, q: 'Does this count as a <b>' + esc(t.name) + '</b>?', spec: bare(spec, true), full: spec, options: KIND_OPTS, correct: KIND_IDX[v.kind],
         explain: '<b>' + esc(v.title) + ':</b> ' + v.caption };
     });
   }
@@ -219,6 +221,8 @@
         b.onclick = function () {
           const right = +b.dataset.k === q.c;
           if (right) { st.score++; P.addXp(3); }
+          MP.track.answer({ topic: t.id, ok: right, source: 'quiz', key: 'quiz:' + t.id + ':' + st.i,
+            card: { q: q.q, options: q.a, correct: q.c, explain: q.why, chosen: +b.dataset.k, ref: { type: 'quiz', topic: t.id, i: st.i } } });
           $$('.ans', el).forEach(function (x) { x.disabled = true; if (+x.dataset.k === q.c) x.classList.add('right'); });
           if (!right) b.classList.add('wrong');
           $('.fb', el).innerHTML = '<p class="' + (right ? 'good' : 'bad') + '">' + (right ? 'Correct. ' : 'Not quite. ') + q.why + '</p><button class="btn" data-act="qnext">' + (st.i + 1 < qs.length ? 'Next question' : 'See score') + '</button>';
@@ -295,6 +299,7 @@
     if (tick) tick.onchange = function () { P.tickStep(t.id, ui.step[t.id], tick.checked); render(); };
     const drill = $('#drill');
     if (drill) runGame(drill, function () { return shuffle(variantItems(t)); }, {
+      source: 'drill',
       done: function (sc, n) { P.saveScore(t.id, 'drill', sc, n); if (sc === n) celebrate('Perfect drill! +20 XP the first time.'); refreshChrome(); }
     });
     const quiz = $('#quiz');
@@ -308,13 +313,13 @@
     if (mode === 'name') {
       pats.forEach(function (t) {
         const fns = t.diagrams.map(function (d) { return d.spec; }).concat((t.variants || []).filter(function (v) { return v.kind === 'valid'; }).map(function (v) { return v.spec; }));
-        fns.forEach(function (fn) { pool.push({ t: t, fn: fn }); });
+        fns.forEach(function (fn, k) { pool.push({ t: t, fn: fn, k: k }); });
       });
       return shuffle(pool).slice(0, 10).map(function (p) {
         const others = shuffle(pats.filter(function (o) { return o !== p.t && o.group === p.t.group; })).slice(0, 3);
         const opts = shuffle([p.t].concat(others));
         const spec = p.fn();
-        return { q: 'Which pattern is this?', spec: bare(spec, true), full: spec, options: opts.map(function (o) { return o.name; }), correct: opts.indexOf(p.t),
+        return { topic: p.t.id, key: 'name:' + p.t.id + ':' + p.k, q: 'Which pattern is this?', spec: bare(spec, true), full: spec, options: opts.map(function (o) { return o.name; }), correct: opts.indexOf(p.t),
           explain: 'It is the <b>' + esc(p.t.name) + '</b>. <a href="#' + p.t.id + '">Open its rules</a>.' };
       });
     }
@@ -332,6 +337,7 @@
       m.onclick = function () {
         $$('.mode').forEach(function (x) { x.classList.toggle('on', x === m); });
         runGame($('#game'), function () { return practicePool(m.dataset.mode); }, {
+          source: 'practice',
           done: function (sc, n) {
             const d = P.all();
             P.set('games', (d.games || 0) + 1);
@@ -506,6 +512,9 @@
     document.title = (t ? t.name + ' · ' : m === 'practice' ? 'Practice · ' : '') + 'MarketPractice: Learn';
     refreshChrome();
   }
+
+  /* Re-draw when data changes in another tab or arrives from sync. */
+  MP.store.onChange(function (name, value, source) { if (source !== 'local') render(); });
 
   window.addEventListener('hashchange', function () { render(); window.scrollTo(0, 0); document.body.classList.remove('nav-open'); });
   document.addEventListener('DOMContentLoaded', function () {
