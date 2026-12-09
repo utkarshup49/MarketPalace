@@ -8,7 +8,7 @@
     { id: 'multi', name: 'Multi-candle patterns' },
     { id: 'chart', name: 'Chart patterns and levels' },
     { id: 'indicators', name: 'Indicators' },
-    { id: 'levels', name: 'Levels and trend tools' },
+    { id: 'levels', name: 'Volume, levels and trend tools' },
     { id: 'risk', name: 'Risk and money management' }
   ];
   const P = MP.progress;
@@ -134,18 +134,21 @@
         'using the same rules taught here. Each example will show the stock, date and timeframe and link to TradingView, ' +
         'marked unchecked until someone confirms it on a real chart.</div>';
     }
-    let html = '<p class="muted">' + ex.length + ' example' + (ex.length > 1 ? 's' : '') + '. Each shows the stock, timeframe and dates: open it on TradingView and go to that date to compare. Shaded = the pattern; dashed lines = confirmation level and measured target.</p><div class="ex-grid' + (ex[0].lines || ex[0].zones ? ' wide' : '') + '">';
+    let html = '<p class="muted">' + ex.length + ' example' + (ex.length > 1 ? 's' : '') + '. Each shows the stock, timeframe and dates: open it on TradingView and go to that date to compare. Shaded = the pattern; dashed lines = confirmation level and measured target.</p><div class="ex-grid' + (ex[0].lines || ex[0].zones || ex[0].hlines || ex[0].overlays || ex[0].panes ? ' wide' : '') + '">';
     ex.forEach(function (e, ei) {
-      if (ei === 3) html += '</div><details class="more"><summary>Show ' + (ex.length - 3) + ' more examples</summary><div class="ex-grid' + (ex[0].lines || ex[0].zones ? ' wide' : '') + '">';
+      if (ei === 3) html += '</div><details class="more"><summary>Show ' + (ex.length - 3) + ' more examples</summary><div class="ex-grid' + (ex[0].lines || ex[0].zones || ex[0].hlines || ex[0].overlays || ex[0].panes ? ' wide' : '') + '">';
       const cs = e.candles.map(function (r) { return MP.C(r[1], r[2], r[3], r[4], r[5]); });
       const tv = 'https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(e.tv || (e.exchange + ':' + e.symbol));
       const nul = function (v) { return v == null ? undefined : v; };
-      const spec = { candles: cs, highlight: [[e.patternStart, e.patternEnd]], height: (e.lines || e.zones) ? 220 : 200,
+      const spec = { candles: cs, highlight: [[e.patternStart, e.patternEnd]], height: (e.lines || e.zones || e.hlines) ? 220 : 200,
         lines: (e.lines || []).map(function (l) { return { a: l.a, b: l.b, text: l.text, color: l.color }; }),
         hlines: (e.hlines || []).map(function (h) { return { price: h.price, text: h.text, color: h.color, from: nul(h.from), to: nul(h.to), dash: h.dash }; }),
         zones: (e.zones || []).map(function (z) { return { lo: z.lo, hi: z.hi, text: z.text, color: z.color, from: nul(z.from), to: nul(z.to) }; }),
         labels: e.labels || [] };
       if (e.volume) spec.panes = [{ kind: 'volume', title: 'Volume' }];
+      if (e.panes) spec.panes = e.panes;
+      if (e.overlays) spec.overlays = e.overlays;
+      if (e.highlight) spec.highlight = e.highlight;
       html += '<figure class="fig ex"><figcaption><b>' + esc(e.symbol) + '</b> · ' + esc(e.exchange) + ' · ' + esc(e.timeframe) + ' · ' + (e.startDate ? esc(e.startDate) + ' to ' : '') + esc(e.date) +
         '<span class="badge ' + (e.verified ? 'ok' : 'warn') + '">' + (e.verified ? 'Checked' : 'Auto-found, unchecked') + '</span>' +
         (e.kind && e.kind !== 'textbook' ? '<span class="badge info">' + esc(e.kind) + '</span>' : '') + '</figcaption>' +
