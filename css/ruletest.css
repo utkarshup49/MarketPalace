@@ -1,0 +1,45 @@
+/* Strategy tester (#rule-test). Uses the theme variables from style.css so dark mode just works. */
+.rt-form { display: grid; gap: 12px; }
+.rt-box { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px 12px; }
+.rt-box h3 { margin: 2px 0 8px; font-size: 15.5px; }
+.rt-row { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin: 6px 0; }
+.rt-row label, .rt-cline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.practice .rt-form select, .practice .rt-form input[type=number], .rt-top select, .rt-go input[type=text] {
+  font: inherit; font-size: 15px; padding: 6px 8px; min-height: 38px; border: 1.5px solid var(--line2); border-radius: 8px; background: var(--soft2); color: var(--ink); max-width: 100%; }
+.rt-form input[type=number] { text-align: center; }
+.rt-form .chk { gap: 8px; } .rt-form .chk input { width: 18px; height: 18px; accent-color: var(--accent); }
+.rt-cond { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 8px 10px; margin: 6px 0; border-radius: 10px; background: var(--soft); }
+.rt-cond > b { font-size: 13px; color: var(--muted); width: 100%; text-transform: uppercase; letter-spacing: .04em; }
+.rt-cond .rt-cline { flex: 1; }
+.rt-add { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0 4px; }
+.rt-say { margin: 14px 0 8px; padding: 10px 14px; border-left: 4px solid var(--accent); background: var(--card); border-radius: 8px; }
+.rt-say p { margin: 0; }
+.rt-go { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 6px; }
+.rt-go input[type=text] { flex: 1; min-width: 160px; min-height: 44px; }
+.rt-verdict { font-weight: 600; }
+.practice .warn { background: #fef3c7; color: #92400e; padding: 8px 12px; border-radius: 8px; }
+html[data-theme=dark] .practice .warn { background: #78350f; color: #fde68a; }
+.kpi b.up, .rt-t .up, .rt-th .up { color: var(--green); } .kpi b.dn, .rt-t .dn, .rt-th .dn { color: var(--red); }
+.rt-eqwrap { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 6px; }
+.rt-eq { width: 100%; height: auto; display: block; font: 11px system-ui, sans-serif; }
+.rt-eq text { fill: var(--muted); }
+.rt-eq .g { stroke: var(--line); stroke-width: 1; } .rt-eq .g.z { stroke: var(--line2); stroke-width: 1.5; }
+.rt-eq .ln { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.rt-eq .dd { fill: var(--red); opacity: .14; stroke: none; }
+.rt-two { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.rt-scroll { overflow-x: auto; max-height: 460px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; }
+.rt-t { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
+.rt-t th, .rt-t td { padding: 6px 10px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.rt-t th:first-child, .rt-t td:first-child { text-align: left; }
+.rt-t thead th { background: var(--soft); font-size: 12.5px; color: var(--ink2); }
+.rt-scroll .rt-t thead th { position: sticky; top: 0; }
+.rt-click th[data-sort] { cursor: pointer; } .rt-click th.on { color: var(--accent); }
+.rt-click tbody tr { cursor: pointer; } .rt-click tbody tr:hover, .rt-click tbody tr.on { background: var(--soft); }
+.rt-trade { background: var(--card); border: 1px solid var(--accent); border-radius: 12px; padding: 10px 12px; margin: 8px 0 12px; }
+.rt-th { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: 14px; }
+.rt-th .btn { margin-left: auto; }
+@media (max-width: 700px) {
+  .rt-two { grid-template-columns: 1fr; }
+  .rt-t th, .rt-t td { padding: 6px 6px; font-size: 13px; }
+  .rt-box { padding: 10px; }
+}
