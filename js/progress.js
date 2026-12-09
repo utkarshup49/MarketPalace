@@ -1,18 +1,11 @@
-/* Progress kept in this browser only (localStorage). Falls back to memory
-   if storage is blocked. Shape:
+/* Lesson progress, saved as the 'progress' doc in MP.store. Shape:
    { topics: { <id>: { steps: {<stepId>: true}, revs: ['YYYY-MM-DD', ...], quizBest, quizTotal, drillBest, drillTotal } },
      xp, daily: { 'YYYY-MM-DD': xp }, badges: [ids], bestGame, games, dismissed } */
 window.MP = window.MP || {};
 (function () {
-  const KEY = 'marketpractice-progress-v1';
-  let mem = {};
-  function load() {
-    try { const s = localStorage.getItem(KEY); return s ? JSON.parse(s) : mem; } catch (e) { return mem; }
-  }
-  function save(d) {
-    mem = d;
-    try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) { /* memory only */ }
-  }
+  /* All saving goes through MP.store (js/store.js) so sync can plug in. */
+  function load() { return MP.store.get('progress', {}) || {}; }
+  function save(d) { MP.store.set('progress', d); }
   function fmt(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function today() { return fmt(new Date()); }
   function daysBetween(a, b) {
