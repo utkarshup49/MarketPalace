@@ -167,12 +167,17 @@
     const u = U(), s = D.settings();
     main.innerHTML = '<div class="tp"><h1>Prices and backup</h1>' +
       '<div class="form"><h3>Price proxy (for NSE and US prices)</h3><p class="mut" style="margin-top:0;font-size:14px">Browsers are not allowed to read Yahoo Finance or NSE directly, so a tiny free Cloudflare Worker fetches the prices for you. ' +
-      'Crypto prices do not need it. Setup takes about 5 minutes: follow <a href="https://github.com/utkarshup49/MarketPalace/blob/main/docs/price-proxy-setup.md" target="_blank" rel="noopener">the step-by-step guide</a>.</p>' +
-      '<label class="f">Worker URL<input id="s-proxy" placeholder="https://mp-prices.yourname.workers.dev" value="' + u.esc(s.proxy || '') + '"></label>' +
+      'Crypto prices do not need it. Setup takes about 5 minutes and is mostly automatic: follow <a href="https://github.com/utkarshup49/MarketPalace/blob/main/docs/price-proxy-setup.md" target="_blank" rel="noopener">the step-by-step guide</a>.</p>' +
+      (MP.tr.PROXY_DEFAULT ? '<div class="alert ok">Set up: using the price proxy deployed from GitHub (' + u.esc(MP.tr.PROXY_DEFAULT) + '). Nothing to do here. <button class="tbtn sm" id="s-test">Test it</button></div>' : '') +
+      '<label class="f">' + (MP.tr.PROXY_DEFAULT ? 'Use a different worker URL (optional)' : 'Worker URL') + '<input id="s-proxy" placeholder="https://mp-prices.yourname.workers.dev" value="' + u.esc(s.proxy || '') + '"></label>' +
       '<div class="btnrow"><button class="tbtn pri" id="s-save">Save and test</button></div><div id="s-msg"></div></div>' +
       '<div class="form"><h3>Backup</h3><p class="mut" style="margin-top:0;font-size:14px">Signed in with Google, your accounts and trades sync to every device. You can also keep a file copy.</p>' +
       '<div class="btnrow"><button class="tbtn" id="s-exp">Download backup (.json)</button><label class="tbtn" style="display:inline-flex;align-items:center">Restore from file<input type="file" id="s-imp" accept=".json,application/json" hidden></label></div></div></div>';
     main.onclick = function (e) {
+      if (e.target.id === 's-test') {
+        u.$('#s-msg', main).innerHTML = '<div class="alert info">Testing…</div>';
+        F.testProxy(MP.tr.PROXY_DEFAULT).then(function (m) { u.$('#s-msg', main).innerHTML = '<div class="alert ok">' + u.esc(m) + '</div>'; }, function (err) { u.$('#s-msg', main).innerHTML = '<div class="alert bad">The test failed: ' + u.esc(err.message) + '. A brand-new worker can take a few minutes to start answering.</div>'; });
+      }
       if (e.target.id === 's-save') {
         const v = u.$('#s-proxy', main).value.trim().replace(/\/+$/, '');
         if (v && !/^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1)[:/])/.test(v)) { u.$('#s-msg', main).innerHTML = '<div class="alert bad">The URL must start with https://</div>'; return; }
