@@ -51,3 +51,13 @@ confirm it, and set `"verified": true` in `data/examples.js`. Verified examples
 are kept on the next run. Chart patterns and support/resistance are found by
 `scripts/chart_finders.py` (tolerances in its `RULES`). Indicator examples are not auto-detected yet.
 Use `--only candles` or `--only charts` to refresh one group and keep the other.
+
+## More real examples (volume, Fibonacci, pivots, VWAP, SuperTrend)
+
+    python scripts/find_more_examples.py --cache /tmp/mpdata
+
+Writes `data/examples-more.js`: 12-15 examples per topic and the 80-day pool for the
+volume drill (`#volume-drill`). Daily NSE data for 6 years; VWAP uses 15-minute data,
+which Yahoo only keeps for about 60 days, so re-running replaces those with recent days.
+The maths in the script mirrors `js/indicators.js` (ATR/SuperTrend like TradingView,
+VWAP like Varsity, pivots like Kite: a daily chart uses the previous month's levels).
