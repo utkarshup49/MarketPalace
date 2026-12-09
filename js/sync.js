@@ -13,6 +13,7 @@
    - Dates such as "last dismissed": the later date.
    - mistakes: one entry per key; the copy with more activity (times + reviews) wins.
    - ptrade (paper trading): every device's trades are kept (event log union).
+   - forward (forward-test calls): every call is kept, by id; deleted or graded copies win.
    - Any other doc (settings, risk calculator inputs): the latest change wins.
    Limits: un-ticking a step or deleting a mistake can come back if another
    device still has it. */
@@ -126,7 +127,20 @@ window.MP = window.MP || {};
     out.events.sort(function (x, y) { return x.t - y.t || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0); });
     return out;
   }
-  const COMBINE = { progress: mergeProgress, answers: mergeAny, mistakes: mergeAny, ptrade: mergeTrade };
+  /* forward (forward-test calls): one entry per call id. A call is never edited after it is
+     locked in, only graded or deleted: a deleted copy wins, then a graded one. */
+  function mergeForward(a, b) {
+    const out = [], idx = {};
+    const rank = function (c) { return c.del ? 2 : c.res ? 1 : 0; };
+    (a.calls || []).concat(b.calls || []).forEach(function (c) {
+      if (!c || !c.id) return;
+      if (!(c.id in idx)) { idx[c.id] = out.length; out.push(c); }
+      else if (rank(c) > rank(out[idx[c.id]])) out[idx[c.id]] = c;
+    });
+    out.sort(function (x, y) { return x.made < y.made ? -1 : x.made > y.made ? 1 : 0; });
+    return { calls: out };
+  }
+  const COMBINE = { progress: mergeProgress, answers: mergeAny, mistakes: mergeAny, ptrade: mergeTrade, forward: mergeForward };
   function merge(a, b) {
     const da = (a && a.docs) || {}, db = (b && b.docs) || {}, docs = {};
     const sa = (a && a.stamps) || {}, sb = (b && b.stamps) || {}, stamps = {};
@@ -142,7 +156,7 @@ window.MP = window.MP || {};
     return canon({ docs: docs, stamps: stamps });
   }
   MP.mergeSync = merge;
-  if (typeof module !== 'undefined') module.exports = { merge: merge, mergeProgress: function (a, b) { return canon(mergeProgress(a, b)); } };
+  if (typeof module !== 'undefined') module.exports = { merge: merge, mergeForward: mergeForward, mergeProgress: function (a, b) { return canon(mergeProgress(a, b)); } };
   if (typeof document === 'undefined' || !MP.FIREBASE) return;
 
   const S = MP.store;
