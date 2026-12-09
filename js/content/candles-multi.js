@@ -199,6 +199,9 @@
       { title: 'No gaps (crypto / intraday)', kind: 'weak', caption: 'Each candle opens at the previous close. Same story, weaker signal; many traders still use it.', spec: function () {
         return S(MP.down(114, 106, 9), [C(106, 106.4, 101.6, 102), C(102, 102.6, 100.4, 101.7), C(101.7, 106.6, 101.4, 106.3)], [], { tags: ['P1', 'P2', 'P3'], pos: 'below', sl: 100.4 });
       } },
+      { title: 'Abandoned baby (very rare)', kind: 'valid', caption: 'The doji gaps clear of BOTH neighbours\' shadows, leaving it alone like an island. Nison calls it rare and important. Our rules found none on 6 years of Nifty 50 daily and hourly charts, so do not wait for one.', spec: function () {
+        return S(MP.down(116, 106, 9), [C(106.2, 106.6, 101.6, 102), C(100.5, 100.9, 100.1, 100.52), C(101.4, 106.8, 101.2, 106.5)], [], { tags: ['P1', 'Doji', 'P3'], pos: 'below', sl: 100.1 });
+      } },
       { title: 'Weak P3', kind: 'invalid', caption: 'P3 recovers only a small part of P1. Not a morning star.', spec: function () {
         return S(MP.down(115, 106, 9), [C(106.2, 106.6, 101.6, 102), C(100.8, 101.4, 99.8, 101), C(101.5, 103.2, 101.3, 102.9)], [], { tags: ['P1', 'P2', 'P3'], pos: 'below' });
       } }

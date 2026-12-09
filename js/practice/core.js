@@ -52,11 +52,18 @@ window.MP = window.MP || {};
 
   /* ---------------- helpers ---------------- */
   const CANDLE_IDS = ['marubozu', 'spinning-top', 'doji', 'hammer', 'hanging-man', 'inverted-hammer', 'shooting-star',
-    'engulfing', 'piercing', 'dark-cloud', 'harami', 'morning-star', 'evening-star', 'inside-bar'];
-  const CHART_IDS = ['support-resistance', 'flag-pole', 'head-shoulders', 'inverse-head-shoulders', 'double-top', 'double-bottom', 'triangles', 'wedges'];
+    'engulfing', 'piercing', 'dark-cloud', 'harami', 'morning-star', 'evening-star', 'inside-bar',
+    'tweezer', 'three-soldiers', 'three-inside', 'three-outside', 'kicker', 'three-methods'];
+  const CHART_IDS = ['support-resistance', 'flag-pole', 'head-shoulders', 'inverse-head-shoulders', 'double-top', 'double-bottom', 'triangles', 'wedges',
+    'triple-top', 'triple-bottom', 'cup-handle', 'rectangle'];
+  /* Candle patterns that come in a bullish and a bearish version (one topic, two names). */
+  const TWO_WAY = ['engulfing', 'harami', 'marubozu', 'inside-bar', 'kicker', 'tweezer', 'three-soldiers', 'three-inside', 'three-outside', 'three-methods'];
+  function twoWay(p) { return TWO_WAY.indexOf(p) >= 0; }
   function topicName(id) { const t = (MP.topics || []).find(function (x) { return x.id === id; }); return t ? t.name : id; }
   /* Event name with direction: "Bullish engulfing". */
   function evName(ev) {
+    const t = (MP.topics || []).find(function (x) { return x.id === ev.p; });
+    if (t && t.dirNames && ev.d) return t.dirNames[ev.d > 0 ? 0 : 1];
     const n = topicName(ev.p);
     if (/^Bullish and bearish /.test(n)) return (ev.d > 0 ? 'Bullish ' : 'Bearish ') + n.replace(/^Bullish and bearish /, '');
     if (ev.p === 'marubozu' || ev.p === 'inside-bar') return (ev.d > 0 ? 'Bullish ' : ev.d < 0 ? 'Bearish ' : '') + n.charAt(0).toLowerCase() + n.slice(1);
@@ -157,7 +164,7 @@ window.MP = window.MP || {};
   ];
   MP.practice = {
     modes: modes,
-    CANDLE_IDS: CANDLE_IDS, CHART_IDS: CHART_IDS,
+    CANDLE_IDS: CANDLE_IDS, CHART_IDS: CHART_IDS, twoWay: twoWay,
     register: function (m) {
       modes.push(m);
       MP.page({ id: m.id, title: m.name, render: function (main, args) { MP.practice.render(main, m, args); } });

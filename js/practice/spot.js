@@ -3,7 +3,6 @@
 (function () {
   const PR = MP.practice;
   const esc = function (s) { return MP.ui.esc(s); };
-  const DIRS = ['engulfing', 'harami', 'marubozu', 'inside-bar'];
   const ROUNDS = 10;
 
   /* Plain numbers for one candle, so a wrong tap can be compared with the rules. */
@@ -15,7 +14,7 @@
     return 'That candle: body ' + Math.round(body / rng * 100) + '% of its range, upper shadow ' + xb(up) + ', lower shadow ' + xb(lo) +
       (pr != null && trend ? '; the 8 candles before it moved ' + (pr >= 0 ? '+' : '') + pr.toFixed(1) + '% (the rules need a 5% move for a prior trend on daily charts).' : '.');
   }
-  function sameKind(a, b) { return a.p === b.p && (DIRS.indexOf(a.p) < 0 || a.d === b.d); }
+  function sameKind(a, b) { return a.p === b.p && (!PR.twoWay(a.p) || a.d === b.d); }
 
   PR.register({
     id: 'spot', section: 'read', icon: '👆', name: 'Spot the pattern',
@@ -66,7 +65,7 @@
             labels: [{ i: i, text: ok ? '✓ You' : '✗ You', pos: 'below', color: ok ? '#16a34a' : '#e11d48' }] });
           wrap.innerHTML = MP.ui.svg(shown);
           const main = hit || hits[0];
-          const explain = (ok ? '' : 'The rules found it in the shaded area. ' + candleFacts(cs, i, ['marubozu', 'inside-bar'].indexOf(ev.p) < 0) + ' ') + 'Rules saw: ' + esc(main.n.split('. ').slice(0, 2).join('. ')) + '.';
+          const explain = (ok ? '' : 'The rules found it in the shaded area. ' + candleFacts(cs, i, ['marubozu', 'inside-bar', 'kicker'].indexOf(ev.p) < 0) + ' ') + 'Rules saw: ' + esc(main.n.split('. ').slice(0, 2).join('. ')) + '.';
           PR.answer('spot', { ok: ok, topic: ev.p, key: 'spot:' + f.sym + ':' + main.e,
             card: { q: q, options: [], correct: 0, chosen: ok ? 0 : 1, explain: explain, spec: shown } });
           MP.ui.$('#spf', box).innerHTML = '<p class="' + (ok ? 'good' : 'bad') + '">' + (ok ? 'Correct. ' : 'Not that one. ') + explain + ' <a href="#' + ev.p + '" target="_blank">Rules</a></p>' +

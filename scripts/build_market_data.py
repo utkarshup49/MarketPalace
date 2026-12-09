@@ -22,6 +22,8 @@ Usage:
     python scripts/build_market_data.py                 # everything
     python scripts/build_market_data.py --symbols RELIANCE NIFTY
     python scripts/build_market_data.py --cache /tmp/mkt   # reuse downloads
+    python scripts/build_market_data.py --from-bundle --topics tweezer cup-handle
+        # no download: keep the bundled prices and every other event, add/refresh only these patterns
 
 Prices are as Yahoo gives them with auto_adjust=False: adjusted for splits and
 bonuses, not for dividends. TradingView shows the same split-adjusted prices.
@@ -171,11 +173,47 @@ def pack(cs, tf):
             "c": [r2(c["c"]) for c in cs], "v": [int(c["v"]) for c in cs]}
 
 
+def rebuild_events(index, symbols=None, topics=None):
+    """Re-run the detectors on the prices already in data/market and rewrite only the events.
+    With topics, only those patterns are re-run and every other event is kept exactly as it was
+    (the bundle stores prices rounded to 2 decimals, so a full re-run can shift a few borderline events)."""
+    for sym in sorted(index["symbols"]):
+        if symbols and sym not in symbols:
+            continue
+        entry = index["symbols"][sym]
+        for tf in ("1d", "1h"):
+            path = os.path.join(OUT, tf, sym + ".js")
+            if not os.path.exists(path):
+                continue
+            txt = open(path).read()
+            head, rest = txt.split("MP.market.add(", 1)
+            data = json.loads(rest[rest.index("{"):rest.rindex("}") + 1])
+            cs = FE.load_market(sym, tf)
+            is_index = entry.get("index", False)
+            evs = candle_events(cs, is_index, tf)
+            if tf == "1d":
+                evs += chart_events(sym, cs, is_index)
+            if topics:
+                evs = [e for e in data.get("events", []) if e["p"] not in topics] + [e for e in evs if e["p"] in topics]
+                evs.sort(key=lambda e: (e["e"], e["p"]))
+            data["events"] = evs
+            with open(path, "w") as f:
+                f.write(head + "MP.market.add(%s,%s,%s);\n" % (json.dumps(sym), json.dumps(tf), json.dumps(data, separators=(",", ":"))))
+            counts = {}
+            for e in evs:
+                key = e["p"] + ":" + e["k"]
+                counts[key] = counts.get(key, 0) + 1
+            entry[tf]["events"] = counts
+            print("%-11s %s %5d candles %5d events" % (sym, tf, len(cs), len(evs)), file=sys.stderr)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--years", type=int, default=6)
     ap.add_argument("--symbols", nargs="*")
     ap.add_argument("--cache")
+    ap.add_argument("--from-bundle", action="store_true", help="no download: re-run the pattern rules on the bundled prices")
+    ap.add_argument("--topics", nargs="*", help="with --from-bundle: re-run only these patterns, keep every other event")
     args = ap.parse_args()
 
     index_path = os.path.join(OUT, "index.js")
@@ -187,7 +225,12 @@ def main():
         except ValueError:
             pass
 
-    for yahoo, sym in yahoo_symbols():
+    if args.from_bundle:
+        rebuild_events(index, args.symbols, args.topics)
+        yahoo_list = []
+    else:
+        yahoo_list = yahoo_symbols()
+    for yahoo, sym in yahoo_list:
         if args.symbols and sym not in args.symbols:
             continue
         is_index = sym in ("NIFTY", "BANKNIFTY")

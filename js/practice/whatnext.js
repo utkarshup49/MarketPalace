@@ -37,11 +37,11 @@
     const pool = [];
     (isCandle ? PR.CANDLE_IDS : PR.CHART_IDS).forEach(function (p) {
       if (p === ev.p || p === 'support-resistance') return;
-      const dirs = ['engulfing', 'harami', 'marubozu', 'inside-bar'].indexOf(p) >= 0 ? [1, -1] : [0];
+      const dirs = PR.twoWay(p) ? [1, -1] : [0];
       dirs.forEach(function (d) { pool.push(PR.evName({ p: p, d: d })); });
     });
     /* a same-pattern opposite-direction distractor teaches direction too */
-    if (['engulfing', 'harami', 'marubozu', 'inside-bar'].indexOf(ev.p) >= 0) pool.push(PR.evName({ p: ev.p, d: -ev.d }));
+    if (PR.twoWay(ev.p)) pool.push(PR.evName({ p: ev.p, d: -ev.d }));
     const picked = [right];
     while (picked.length < 4 && pool.length) {
       const k = Math.floor(r() * pool.length);

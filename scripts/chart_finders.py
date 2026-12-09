@@ -1,5 +1,6 @@
 """Find REAL examples of chart patterns (support/resistance, flag and pole,
-head and shoulders, double tops and bottoms, triangles, wedges).
+head and shoulders, double and triple tops and bottoms, triangles, wedges,
+cup and handle, rectangles).
 
 Chart patterns are fuzzier than candlesticks, so these finders are stricter
 than a human would be: they only keep clean, measurable cases, and they say in
@@ -32,10 +33,28 @@ RULES = {
     "SR_MIN_TOUCHES": 3,      # Varsity: at least 3 touches
     "SR_MIN_SPAN": 60,
     "MAX_WINDOW": 170,
+    # ---- added patterns ----
+    "TT_PEAK_TOL": 3.0,       # triple top/bottom: all three peaks within this % (Bulkowski: "near the same price")
+    "TT_GAP_MIN": 10,         # sessions between neighbouring peaks
+    "TT_SPAN_MAX": 150,
+    "CUP_LEN": (35, 130),     # cup, rim to rim: Bulkowski 7+ weeks; StockCharts 1-6 months
+    "CUP_RIM_TOL": 5.0,       # rims within this % (Bulkowski: "near the same price, be flexible")
+    "CUP_DEPTH": (12.0, 50.0),  # O'Neil 12-33%; StockCharts up to 1/2 in volatile markets
+    "CUP_DEPTH_IDEAL": 33.0,
+    "CUP_ROUND": 0.2,         # U not V: at least this share of the cup's closes in its bottom third
+    "HANDLE_LEN": (5, 40),    # sessions from the right rim to the breakout (Bulkowski: 1 week minimum)
+    "HANDLE_MAX_RETRACE": 0.5,  # handle stays in the upper half of the cup (Bulkowski)
+    "HANDLE_IDEAL_RETRACE": 1 / 3,  # StockCharts / O'Neil: ideally a third of the cup or less
+    "CUP_BO_VOL": 1.4,        # O'Neil: breakout volume 40-50% above average (50-day)
+    "RECT_SPAN": (20, 120),
+    "RECT_HEIGHT": (4.0, 25.0),  # % from bottom line to top line
+    "RECT_FLAT": 0.2,         # every peak within 20% of the height from the top line (troughs from the bottom)
+    "RECT_TOUCHES": 5,        # Bulkowski: 3 on one line, 2 on the other
 }
 
 TOPICS = ["support-resistance", "flag-pole", "head-shoulders", "inverse-head-shoulders",
-          "double-top", "double-bottom", "triangles", "wedges"]
+          "double-top", "double-bottom", "triangles", "wedges",
+          "triple-top", "triple-bottom", "cup-handle", "rectangle"]
 TV_SYMBOL = {"M&M": "M_M", "BAJAJ-AUTO": "BAJAJ_AUTO"}
 
 
@@ -611,6 +630,269 @@ def support_resistance(ex, sym, cs, is_index):
     return out
 
 
+# ---------------- triple top / bottom ----------------
+
+def triple_tops(ex, sym, cs, is_index, bottom=False):
+    """Bulkowski: three peaks near the same price after a rise, confirmed by a close below the LOWEST valley.
+    Bottom: the mirror image."""
+    out = []
+    pv = pivots(cs, RULES["PIVOT_K"])
+    want = ("L", "H", "L", "H", "L") if bottom else ("H", "L", "H", "L", "H")
+    last_end = -1
+    for n in range(len(pv) - 4):
+        seq = pv[n:n + 5]
+        if tuple(p[1] for p in seq) != want:
+            continue
+        p1, v1, p2, v2, p3 = seq
+        if p1[0] <= last_end:
+            continue
+        if p3[0] - p1[0] > RULES["TT_SPAN_MAX"] or p2[0] - p1[0] < RULES["TT_GAP_MIN"] or p3[0] - p2[0] < RULES["TT_GAP_MIN"]:
+            continue
+        peaks = [p1[2], p2[2], p3[2]]
+        spread = (max(peaks) - min(peaks)) / max(peaks) * 100
+        if spread > RULES["TT_PEAK_TOL"]:
+            continue
+        rise, fall = prior_move(cs, p1[0])
+        if (not bottom and rise < RULES["PRIOR_MOVE"]) or (bottom and fall > -RULES["PRIOR_MOVE"]):
+            continue
+        if bottom:
+            level = max(v1[2], v2[2])          # the highest middle peak
+            extreme = min(peaks)
+            depth = (level - max(peaks)) / level * 100
+        else:
+            level = min(v1[2], v2[2])          # the lowest valley
+            extreme = max(peaks)
+            depth = (min(peaks) - level) / min(peaks) * 100
+        if depth < RULES["DT_MIN_DEPTH"]:
+            continue
+        j, broke_wrong, t = None, False, p3[0]
+        for t in range(p3[0] + 1, min(len(cs), p3[0] + 41)):
+            c = cs[t]
+            if (not bottom and c["c"] > extreme) or (bottom and c["c"] < extreme):
+                broke_wrong = True
+                break
+            if (not bottom and c["c"] < level) or (bottom and c["c"] > level):
+                j = t
+                break
+        if j is None and not broke_wrong:
+            continue
+        end = j if j is not None else t
+        a, b = window(cs, p1[0], end, lead=30, tail=25)
+        if not clean(cs, a, b, is_index):
+            continue
+        name = "Triple bottom" if bottom else "Triple top"
+        h = abs(extreme - level)
+        s = ["%s: %s at %s (%s), %s (%s) and %s (%s), within %.1f%% of each other." % (
+            name, "lows" if bottom else "peaks", fmt(p1[2]), cs[p1[0]]["t"], fmt(p2[2]), cs[p2[0]]["t"], fmt(p3[2]), cs[p3[0]]["t"], spread),
+            "%s %s, %.1f%% %s." % ("Highest middle peak" if bottom else "Lowest valley", fmt(level), depth, "above the lows" if bottom else "below the peaks")]
+        imperfect = []
+        if spread > 2.0:
+            imperfect.append("the three %s are %.1f%% apart" % ("lows" if bottom else "peaks", spread))
+        vs = [avg(c["v"] for c in cs[p[0] - 2:p[0] + 3]) for p in (p1, p2, p3)]
+        if all(vs):
+            falling = vs[2] < vs[0]
+            s.append("Volume around the third %s was %s than around the first." % ("low" if bottom else "peak", "lower" if falling else "higher"))
+        labels = [{"i": p[0], "text": str(k + 1), "pos": "below" if bottom else "above"} for k, p in enumerate((p1, p2, p3))]
+        draw = {"hlines": [{"price": level, "text": "Confirmation", "color": "#7c3aed", "from": p1[0], "to": end + 20}], "labels": labels}
+        score = (RULES["TT_PEAK_TOL"] - spread) * 1.5 + min(depth, 15) / 3
+        if broke_wrong:
+            s.append("It was NEVER confirmed: price closed %s all three %s first (%s), so this was not a %s." % (
+                "below" if bottom else "above", "lows" if bottom else "peaks", cs[t]["t"], name.lower()))
+            kind = "failed"
+        else:
+            target = level + h if bottom else level - h
+            res, tt = after_outcome(cs, j, target, "up" if bottom else "down", extreme)
+            s.append("Confirmed on %s, close %s %s. Measured target %s (pattern height %s the confirmation line)." % (
+                cs[j]["t"], "above" if bottom else "below", fmt(level), fmt(target), "added to" if bottom else "taken from"))
+            s.append(outcome_text(res, tt, j, cs))
+            draw["hlines"].append({"price": target, "text": "Target", "color": "#16a34a" if bottom else "#e11d48", "from": j, "to": end + 25})
+            kind = "failed" if res == "stop" else ("imperfect" if imperfect else "textbook")
+            score += 2 if res == "target" else 0
+        if imperfect and kind != "failed":
+            s.append("Imperfect: " + "; ".join(imperfect) + ".")
+        out.append(make(ex, sym, cs, "triple-bottom" if bottom else "triple-top", a, b, p1[0], end, kind, " ".join(s), score, draw))
+        last_end = end
+    return out
+
+
+# ---------------- cup and handle ----------------
+
+def cup_handle(ex, sym, cs, is_index):
+    """Cup with handle (Bulkowski, O'Neil, StockCharts): a rounded U between two rims near the same price,
+    a short handle in the upper half of the cup, then a close above the right rim."""
+    out = []
+    pv = pivots(cs, RULES["PIVOT_K"])
+    highs = [p for p in pv if p[1] == "H"]
+    last_end = -1
+    for x, L in enumerate(highs):
+        if L[0] <= last_end:
+            continue
+        rise, _ = prior_move(cs, L[0])
+        if rise < RULES["PRIOR_MOVE"]:
+            continue
+        for R in highs[x + 1:]:
+            span = R[0] - L[0]
+            if span > RULES["CUP_LEN"][1]:
+                break
+            if span < RULES["CUP_LEN"][0]:
+                continue
+            rim = min(L[2], R[2])
+            if abs(L[2] - R[2]) / max(L[2], R[2]) * 100 > RULES["CUP_RIM_TOL"]:
+                continue
+            inner = cs[L[0] + 1:R[0]]
+            if max(c["h"] for c in inner) > max(L[2], R[2]):
+                break  # price went above the rims: not a cup from this left rim
+            bi = min(range(L[0] + 1, R[0]), key=lambda t: cs[t]["l"])
+            bot = cs[bi]["l"]
+            depth = (rim - bot) / rim * 100
+            if not (RULES["CUP_DEPTH"][0] <= depth <= RULES["CUP_DEPTH"][1]):
+                continue
+            pos = (bi - L[0]) / span
+            if not (0.2 <= pos <= 0.8):
+                continue
+            third = bot + (rim - bot) / 3
+            rounded = sum(1 for c in inner if c["c"] <= third) / len(inner)
+            if rounded < RULES["CUP_ROUND"]:
+                continue
+            # handle: from the right rim to the first close above the right rim
+            j, hlow, broke_wrong = None, R[2], False
+            t = R[0]
+            for t in range(R[0] + 1, min(len(cs), R[0] + RULES["HANDLE_LEN"][1] + 1)):
+                c = cs[t]
+                if c["c"] > R[2]:
+                    j = t
+                    break
+                hlow = min(hlow, c["l"])
+                if (R[2] - hlow) > RULES["HANDLE_MAX_RETRACE"] * (R[2] - bot):
+                    broke_wrong = True
+                    break
+            if j is None or broke_wrong or j - R[0] - 1 < RULES["HANDLE_LEN"][0]:
+                continue
+            a, b = window(cs, L[0], j, lead=20, tail=30)
+            if not clean(cs, a, b, is_index):
+                continue
+            retr = (R[2] - hlow) / (R[2] - bot)
+            hl = j - R[0] - 1
+            entry = cs[j]["c"]
+            height = R[2] - bot
+            target = R[2] + height
+            res, tt = after_outcome(cs, j, target, "up", hlow)
+            v50 = avg(c["v"] for c in cs[max(0, j - 50):j])
+            s = ["Cup with handle: left rim %s (%s), bottom %s (%s), right rim %s (%s). Cup %d sessions long and %.1f%% deep." % (
+                fmt(L[2]), cs[L[0]]["t"], fmt(bot), cs[bi]["t"], fmt(R[2]), cs[R[0]]["t"], span, depth),
+                "Handle of %d sessions gave back %.0f%% of the cup's height (low %s), then price closed above the right rim on %s." % (
+                    hl, retr * 100, fmt(hlow), cs[j]["t"])]
+            imperfect = []
+            if depth > RULES["CUP_DEPTH_IDEAL"]:
+                imperfect.append("deep cup (%.0f%%; O'Neil prefers 12-33%%)" % depth)
+            if retr > RULES["HANDLE_IDEAL_RETRACE"]:
+                imperfect.append("deep handle (more than a third of the cup)")
+            if abs(L[2] - R[2]) / max(L[2], R[2]) * 100 > 3:
+                imperfect.append("rims %.1f%% apart" % (abs(L[2] - R[2]) / max(L[2], R[2]) * 100))
+            if v50 and not is_index:
+                ratio = cs[j]["v"] / v50
+                s.append("Breakout volume was %.1f× the 50-day average." % ratio)
+                if ratio < RULES["CUP_BO_VOL"]:
+                    imperfect.append("breakout volume below O'Neil's +40%")
+            s.append("Target %s (full cup height added to the rim; Bulkowski's more cautious target uses 61%% of the height). Stop below the handle low %s." % (fmt(target), fmt(hlow)))
+            s.append(outcome_text(res, tt, j, cs).replace("the stop level", "the handle low"))
+            kind = "failed" if res == "stop" else ("imperfect" if imperfect else "textbook")
+            if imperfect and kind != "failed":
+                s.append("Imperfect: " + "; ".join(imperfect) + ".")
+            draw = {"lines": [{"a": [L[0], L[2]], "b": [R[0], R[2]], "text": "", "color": "#7c3aed"}],
+                    "hlines": [{"price": R[2], "text": "Breakout level", "color": "#7c3aed", "from": R[0], "to": j + 15},
+                               {"price": hlow, "text": "Stop (handle low)", "color": "#e11d48", "from": R[0], "to": j + 15},
+                               {"price": target, "text": "Target", "color": "#16a34a", "from": j, "to": j + 30}],
+                    "labels": [{"i": bi, "text": "Cup", "pos": "below"}, {"i": min(R[0] + max(1, hl // 2), j - 1), "text": "Handle", "pos": "below"}]}
+            score = rounded * 5 + (RULES["CUP_RIM_TOL"] - abs(L[2] - R[2]) / max(L[2], R[2]) * 100) + (1 - retr) * 2 + (2 if res == "target" else 0)
+            out.append(make(ex, sym, cs, "cup-handle", a, b, L[0], j, kind, " ".join(s), score, draw))
+            last_end = j
+            break
+    return out
+
+
+# ---------------- rectangle (trading range breakout) ----------------
+
+def rectangles(ex, sym, cs, is_index):
+    """Rectangle (Bulkowski) / trading range (Varsity ch.18): flat tops and flat bottoms with at least 5 touches,
+    then a CLOSE outside. Varsity: true breakouts come with high volume; target = at least the range's width;
+    stop = back at the broken edge."""
+    found = []
+    pv = pivots(cs, RULES["PIVOT_K_SMALL"])
+    for n in range(len(pv)):
+        for m_ in range(RULES["RECT_TOUCHES"], 9):
+            seq = pv[n:n + m_]
+            if len(seq) < m_:
+                break
+            t0, t1 = seq[0][0], seq[-1][0]
+            if t1 - t0 > RULES["RECT_SPAN"][1]:
+                break
+            if t1 - t0 < RULES["RECT_SPAN"][0]:
+                continue
+            hs = [p for p in seq if p[1] == "H"]
+            ls = [p for p in seq if p[1] == "L"]
+            if len(hs) < 2 or len(ls) < 2:
+                continue
+            top, bot = max(p[2] for p in hs), min(p[2] for p in ls)
+            hgt = top - bot
+            hp = hgt / bot * 100
+            if not (RULES["RECT_HEIGHT"][0] <= hp <= RULES["RECT_HEIGHT"][1]):
+                continue
+            if any(top - p[2] > RULES["RECT_FLAT"] * hgt for p in hs) or any(p[2] - bot > RULES["RECT_FLAT"] * hgt for p in ls):
+                continue
+            if any(cs[t]["c"] > top or cs[t]["c"] < bot for t in range(t0, t1 + 1)):
+                continue
+            j, dirn = None, None
+            for t in range(t1 + 1, min(len(cs) - 1, t1 + 41)):
+                if cs[t]["c"] > top:
+                    j, dirn = t, "up"
+                    break
+                if cs[t]["c"] < bot:
+                    j, dirn = t, "down"
+                    break
+            if j is None:
+                continue
+            a, b = window(cs, t0, j, lead=30, tail=30)
+            if not clean(cs, a, b, is_index):
+                continue
+            entry = cs[j]["c"]
+            target = top + hgt if dirn == "up" else bot - hgt
+            stop = top if dirn == "up" else bot
+            # Varsity's stop is the broken edge; judge failure on a close back past the middle of the range,
+            # so one close a hair inside the edge does not count as a failed pattern.
+            res, tt = after_outcome(cs, j, target, dirn, (top + bot) / 2)
+            vavg = avg(c["v"] for c in cs[max(0, j - 10):j])
+            s = ["Rectangle (trading range) from %s to %s: %d touches, top %s, bottom %s, width %.1f%%." % (
+                cs[t0]["t"], cs[t1]["t"], len(seq), fmt(top), fmt(bot), hp),
+                "Closed %s the range on %s at %s." % ("ABOVE" if dirn == "up" else "BELOW", cs[j]["t"], fmt(entry))]
+            imperfect = []
+            if vavg and not is_index:
+                hi_vol = cs[j]["v"] >= vavg
+                s.append("Breakout volume %s the 10-day average." % ("above" if hi_vol else "BELOW"))
+                if not hi_vol:
+                    imperfect.append("low-volume breakout (Varsity's warning sign of a false breakout)")
+            s.append("Target %s (range width %s the breakout edge, Varsity's 'at least the width'). Stop %s (the broken edge)." % (
+                fmt(target), "added to" if dirn == "up" else "taken from", fmt(stop)))
+            s.append(outcome_text(res, tt, j, cs).replace("the stop level", "the middle of the range"))
+            kind = "failed" if res == "stop" else ("imperfect" if imperfect else "textbook")
+            if imperfect and kind != "failed":
+                s.append("Imperfect: " + "; ".join(imperfect) + ".")
+            draw = {"zones": [{"lo": bot, "hi": top, "text": "Range", "color": "#7c3aed", "from": t0, "to": j}],
+                    "hlines": [{"price": target, "text": "Target", "color": "#16a34a" if dirn == "up" else "#e11d48", "from": j, "to": j + 30}],
+                    "labels": [{"i": j, "text": "Breakout", "pos": "below" if dirn == "up" else "above", "color": "#2563eb"}]}
+            score = len(seq) + (2 if res == "target" else 0) + (1 if not imperfect else 0)
+            e = make(ex, sym, cs, "rectangle", a, b, t0, j, kind, " ".join(s), score, draw)
+            e["span"] = (t0, j)
+            found.append(e)
+    best = []
+    for e in sorted(found, key=lambda e: e["score"], reverse=True):
+        if all(e["span"][1] < o["span"][0] or e["span"][0] > o["span"][1] for o in best):
+            best.append(e)
+    for e in best:
+        e.pop("span", None)
+    return best
+
+
 def scan(series):
     found = defaultdict(list)
     for ex, sym, cs in series:
@@ -624,4 +906,8 @@ def scan(series):
         found["triangles"] += conv["triangles"]
         found["wedges"] += conv["wedges"]
         found["support-resistance"] += support_resistance(ex, sym, cs, is_index)
+        found["triple-top"] += triple_tops(ex, sym, cs, is_index)
+        found["triple-bottom"] += triple_tops(ex, sym, cs, is_index, bottom=True)
+        found["cup-handle"] += cup_handle(ex, sym, cs, is_index)
+        found["rectangle"] += rectangles(ex, sym, cs, is_index)
     return found
