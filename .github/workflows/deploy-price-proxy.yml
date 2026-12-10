@@ -1,6 +1,7 @@
 # Deploys the paper-trading price proxy (worker/price-proxy.js) to Cloudflare Workers,
 # then writes its URL into js/trade/proxy-config.js so the site uses it automatically.
 # Needs one repository secret: CLOUDFLARE_API_TOKEN (Cloudflare template "Edit Cloudflare Workers").
+# MARKETPLACE_API_CLOUDFARE is accepted too (the name first used for this repo).
 # CLOUDFLARE_ACCOUNT_ID is optional: it is looked up from the token when the token sees one account.
 # Runs by hand ("Run workflow" in the Actions tab) and whenever worker/ changes on main.
 name: Deploy price proxy
@@ -32,7 +33,7 @@ jobs:
       - name: Check the Cloudflare token
         id: cf
         env:
-          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN || secrets.MARKETPLACE_API_CLOUDFARE }}
           ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
@@ -75,7 +76,7 @@ jobs:
 
       - name: Deploy the worker
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN || secrets.MARKETPLACE_API_CLOUDFARE }}
           CLOUDFLARE_ACCOUNT_ID: ${{ steps.cf.outputs.account }}
           WRANGLER_SEND_METRICS: "false"
         run: npx --yes wrangler@4 deploy worker/price-proxy.js --name "${WORKER_NAME}" --compatibility-date 2026-12-01
