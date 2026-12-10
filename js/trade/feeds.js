@@ -12,7 +12,8 @@ MP.tr = MP.tr || {};
   const cache = {}; /* key -> { at, val } */
   const TTL = 20000;
 
-  function proxy() { const s = (MP.tr.data && MP.tr.data.settings()) || {}; return (s.proxy || '').replace(/\/+$/, ''); }
+  /* Your own URL from Settings wins; otherwise the one the GitHub Action deployed (js/trade/proxy-config.js). */
+  function proxy() { const s = (MP.tr.data && MP.tr.data.settings()) || {}; return (s.proxy || MP.tr.PROXY_DEFAULT || '').replace(/\/+$/, ''); }
   function getJSON(url, ms) {
     const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = setTimeout(function () { if (ctl) ctl.abort(); }, ms || 12000);
