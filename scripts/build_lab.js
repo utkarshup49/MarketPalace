@@ -161,6 +161,14 @@ function checklister(f, tf, hasCandles, hasCharts) {
   };
 }
 
+/* Yahoo prices are not adjusted for splits and bonuses (e.g. TRENT 2026-01-01 shows a fake -33% gap).
+   Trades that hold through an open more than 20% away from the previous close are dropped. */
+function run(f, rule, o) {
+  const r = RT.runFile(f, rule, o), cs = f.cs;
+  r.trades = r.trades.filter(function (t) { for (let j = Math.max(1, t.e); j <= t.x; j++) if (Math.abs(cs[j].o / cs[j - 1].c - 1) > 0.2) return false; return true; });
+  return r;
+}
+
 /* ---------------- one symbol, one timeframe ---------------- */
 function runTf(sym, tf, base) {
   let cs = base.cs, events = base.events, hasCandles = true, hasCharts = tf === '1d';
@@ -184,7 +192,7 @@ function runTf(sym, tf, base) {
   FAMILIES.forEach(function (fam) {
     /* 1. fit every setting */
     const fitS = fam.list.map(function (g) {
-      const r = RT.runFile(fit, ruleFor(fam, g.p), { from: WARM });
+      const r = run(fit, ruleFor(fam, g.p), { from: WARM });
       return stats(r.trades, fitN);
     });
     /* plateau score: average expectancy of the setting and its grid neighbours (one step on any axis) */
@@ -206,7 +214,7 @@ function runTf(sym, tf, base) {
     /* 2. test the top 5 and the standard setting on the unseen candles, then on the whole window */
     const one = function (k) {
       const rule = ruleFor(fam, fam.list[k].p);
-      const t = RT.runFile(full, rule, { from: split }), w = RT.runFile(full, rule, { from: WARM });
+      const t = run(full, rule, { from: split }), w = run(full, rule, { from: WARM });
       const testTr = t.trades;
       const out = { k: k, fit: packStats(fitS[k]), test: packStats(stats(testTr, W - fitN)), whole: packStats(stats(w.trades, W)), plateau: r3(plateau[k]),
         rand: r3(randomCheck(all, split, testTr, seedOf(sym + tf + fam.id + k))) };
@@ -222,7 +230,7 @@ function runTf(sym, tf, base) {
     const pairs = [];
     fam.list.forEach(function (g, k) {
       if (fitS[k].n < MIN_FIT) return;
-      const t = stats(RT.runFile(full, ruleFor(fam, g.p), { from: split }).trades, W - fitN);
+      const t = stats(run(full, ruleFor(fam, g.p), { from: split }).trades, W - fitN);
       if (t.n >= 2) pairs.push([fitS[k].avgR, t.avgR]);
     });
     const rho = spearman(pairs.map(function (p) { return p[0]; }), pairs.map(function (p) { return p[1]; }));
