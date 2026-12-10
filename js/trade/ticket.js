@@ -7,7 +7,8 @@
   let U;
   const STRATS = ['Breakout', 'Pullback to support', 'Trend following', 'Reversal pattern', 'Range trade', 'Momentum', 'News', 'Option selling', 'Hedge'];
 
-  MP.tr.ticket = function (main, id, pkArg, mode) {
+  /* pre (optional, from the screener): { m: 'NSE', sym, side: 1|-1, stop, tgt } fills the ticket in. */
+  MP.tr.ticket = function (main, id, pkArg, mode, pre) {
     U = MP.tr.ui;
     const $ = U.$, esc = U.esc;
     const a = D.account(id);
@@ -476,8 +477,19 @@
       if (t.id === 'o-go') submit();
     };
 
+    if (pre && !pkArg && markets.indexOf(pre.m) >= 0) {
+      T.market = pre.m; T.prod = R.PRODUCTS[T.market][0][0]; T.side = pre.side > 0 ? 1 : -1;
+      T.strat = 'Screener pick';
+    }
     if (MP.tr.search) MP.tr.search.load(T.market);
     drawMarket(); drawInst(); drawOrder();
+    if (pre && !pkArg && T.market === pre.m && pre.sym) {
+      setInst({ m: T.market, sym: pre.sym, type: 'EQ', lot: 1, name: '' });
+      if (pre.stop > 0) T.stop = roundPx(pre.stop);
+      if (pre.tgt > 0) T.tgt = roundPx(pre.tgt);
+      drawOrder(); update();
+      return;
+    }
     if (T.inst) loadQuote(); else if (T.market === 'NFO') tryNfo();
     update();
   };

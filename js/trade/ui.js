@@ -327,6 +327,7 @@
     else if (h === 'new') newAccount(main);
     else if (parts[0] === 'a') accountPage(main, parts[1], parts[2]);
     else if (parts[0] === 'order') MP.tr.ticket(main, parts[1], parts[2], parts[3]);
+    else if (parts[0] === 'pick') pickRoute(main, parts);
     else if (parts[0] === 'trade') MP.tr.tradePage(main, parts[1]);
     else if (h === 'journal') MP.tr.journal(main);
     else if (h === 'stats') MP.tr.statsPage(main);
@@ -337,6 +338,24 @@
     if (keepY != null) window.scrollTo(0, keepY);
   }
   MP.tr.render = render;
+
+  /* #pick/<SYM>/<buy|sell>[/<stop>/<target>][/<accountId>]: from the screener (Learn > Today's picks).
+     Opens the order ticket on an India account with the stock, side, stop and target filled in. */
+  function pickRoute(main, parts) {
+    const sym = parts[1], side = parts[2] === 'sell' ? -1 : 1;
+    const nums = parts.slice(3).filter(function (x) { return /^[\d.]+$/.test(x); }).map(Number);
+    const acctId = parts.slice(3).filter(function (x) { return !/^[\d.]+$/.test(x); })[0];
+    const pre = { m: 'NSE', sym: sym, side: side, stop: nums[0] || null, tgt: nums[1] || null };
+    const india = D.accounts().filter(function (a) { return a.kind === 'india'; });
+    const pick = acctId ? india.find(function (a) { return a.id === acctId; }) : india.length === 1 ? india[0] : null;
+    if (pick) { MP.tr.ticket(main, pick.id, null, null, pre); return; }
+    const base = '#pick/' + parts.slice(1, 3).concat(nums.length >= 2 ? nums.slice(0, 2) : []).map(encodeURIComponent).join('/');
+    main.innerHTML = '<div class="tp"><h1>' + esc(sym) + ': ' + (side > 0 ? 'buy' : 'sell') + '</h1>' +
+      (india.length ? '<p>Which account should this paper trade go in?</p><div class="acards">' + india.map(function (a) {
+        return '<a class="acard" href="' + base + '/' + encodeURIComponent(a.id) + '"><h3>' + esc(a.name) + '</h3><div class="k">' + esc(cur(a.kind).name) + '</div></a>'; }).join('') + '</div>'
+        : '<p>NSE stocks trade in an India (₹) account, and you have none yet.</p><p><a class="tbtn buy" href="#new">Create an India account</a> then open the pick again from Today\'s picks.</p>') +
+      '<p class="mut"><a href="index.html#picks">← Back to Today\'s picks</a></p></div>';
+  }
 
   function loop() {
     clearInterval(timer);

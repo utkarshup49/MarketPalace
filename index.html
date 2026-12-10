@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="css/trade.css">
 <link rel="stylesheet" href="css/forward.css">
 <link rel="stylesheet" href="css/ruletest.css">
+<link rel="stylesheet" href="css/screener.css">
 <script>/* Apply the saved theme before the page draws (no flash). js/theme.js owns the setting. */
 try { var t = (JSON.parse(localStorage.getItem('mp.settings') || '{}') || {}).theme || 'auto';
   document.documentElement.dataset.theme = (t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches)) ? 'dark' : 'light'; } catch (e) {}</script>
@@ -63,6 +64,8 @@ try { var t = (JSON.parse(localStorage.getItem('mp.settings') || '{}') || {}).th
 <script src="js/pages/mistakes.js"></script>
 <script src="js/pages/report.js"></script>
 <script src="data/market/index.js"></script>
+<script src="js/trade/proxy-config.js"></script>
+<script src="js/practice/live.js"></script>
 <script src="js/practice/core.js"></script>
 <script src="js/practice/whatnext.js"></script>
 <script src="js/practice/edge.js"></script>
@@ -80,6 +83,7 @@ try { var t = (JSON.parse(localStorage.getItem('mp.settings') || '{}') || {}).th
 <script src="js/practice/ruletest.js"></script>
 <script src="js/pages/risk.js"></script>
 <script src="js/pages/volume-drill.js"></script>
+<script src="js/pages/screener.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

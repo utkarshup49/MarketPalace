@@ -82,12 +82,46 @@
     desc: 'A real chart you can scroll, zoom and draw on, revealed one candle at a time. Switch timeframes, add your own indicators, trade with a virtual ₹1 lakh.',
     statLine: function () { const s = statsOf(acct()); return s.n ? s.n + ' trades · ' + Math.round(s.win) + '% wins · ' + (s.pnl >= 0 ? '+' : '') + PR.money(s.pnl) : 'Virtual ₹1,00,000 ready'; },
     intro: 'Drag the chart to look back, scroll or pinch to zoom, double-click to come back to now. The future stays hidden until you step forward. Orders fill at the next candle\'s open; if one candle hits both stop and target, the stop counts first. No brokerage yet.',
-    render: function (el) {
+    render: function (el, args) {
       const saved = MP.store.get('replay', null);
+      if (args && args[0] === 'sym' && args[1]) return fromLink(el, decodeURIComponent(args[1]), saved);
       if (saved && saved.v === 2 && saved.sym) return resume(el, saved);
       setup(el);
     }
   });
+
+  /* #replay/sym/<SYM>: replay the last ~3 months of daily candles up to the latest close
+     (used by the screener: see how the setup formed, then decide at today's candle).
+     Stocks outside the bundled files load live; the first candle is pinned (s.from) so a
+     resumed session keeps the same candle numbers on a later day. */
+  function fromLink(el, sym, saved) {
+    if (saved && saved.v === 2 && saved.sym && !saved.done && !el.dataset.sure) {
+      el.innerHTML = '<div class="okbox"><p>You have a replay in progress' + (saved.hidden ? '' : ' on <b>' + esc(saved.sym) + '</b>') + '. Starting <b>' + esc(sym) + '</b> ends it (trades already closed stay in your account).</p>' +
+        '<button class="btn" data-a="new">Start ' + esc(sym) + '</button> <button class="btn ghost" data-a="old">Back to my replay</button></div>';
+      el.querySelector('[data-a=new]').onclick = function () { el.dataset.sure = '1'; fromLink(el, sym, saved); };
+      el.querySelector('[data-a=old]').onclick = function () { history.replaceState(null, '', '#replay'); resume(el, saved); };
+      return;
+    }
+    PR.loading(el, 'Loading ' + esc(sym) + '…');
+    liveOrBundled(sym, null).then(function (f) {
+      if (!PR.here(el)) return;
+      const n = f.cs.length, len = Math.min(60, n - 60);
+      if (len < 10) throw new Error('Not enough price history for ' + sym + '.');
+      history.replaceState(null, '', '#replay');
+      play(el, { v: 2, sym: sym, base: '1d', start: n - 1 - len, cur: n - 1 - len, end: n - 1, tf: '1D', hidden: false, mood: 'any', regime: null, event: null, from: f.from || null,
+        ind: JSON.parse(JSON.stringify(DEFAULT_IND)), draws: [], pos: null, order: null, log: [], eq0: statsOf(acct()).eq, n0: acct().trades.length });
+    }).catch(function (e) { PR.fail(el, e); });
+  }
+  /* Daily candles: live (fresh, any NSE stock) when the price proxy answers, else the bundled file. */
+  function liveOrBundled(sym, from) {
+    const bundled = ((((MP.marketIndex || {}).symbols || {})[sym] || {})['1d']);
+    const day = from || new Date(Date.now() - 3 * 365.25 * 86400000).toISOString().slice(0, 10);
+    const live = MP.live && MP.live.has() ? MP.live.daily(sym, day) : Promise.reject(new Error('No price proxy set up.'));
+    return live.then(function (cs) { const f = MP.market.put(sym, '1d', cs); f.from = day; return f; }, function (e) {
+      if (bundled && !from) return MP.market.load(sym, '1d');
+      throw new Error('Could not load ' + sym + ': ' + e.message);
+    });
+  }
 
   function setup(el) {
     const syms = MP.market.symbols('1d');
@@ -115,8 +149,14 @@
   }
   function resume(el, s) {
     PR.loading(el, 'Resuming your replay…');
-    Promise.all([MP.market.load(s.sym, '1d'), s.base === '1h' ? MP.market.load(s.sym, '1h') : null])
-      .then(function () { play(el, s); }).catch(function () { MP.store.set('replay', null); setup(el); });
+    Promise.all([s.from ? liveOrBundled(s.sym, s.from) : MP.market.load(s.sym, '1d'), s.base === '1h' ? MP.market.load(s.sym, '1h') : null])
+      .then(function () { play(el, s); }).catch(function (e) {
+        if (!s.from) { MP.store.set('replay', null); setup(el); return; }
+        /* a live chart: the network may be down for a moment, so keep the session */
+        el.innerHTML = '<p class="err">' + esc(e.message) + '</p><button class="btn" data-a="retry">Try again</button> <button class="btn ghost" data-a="end">End this replay</button>';
+        el.querySelector('[data-a=retry]').onclick = function () { resume(el, s); };
+        el.querySelector('[data-a=end]').onclick = function () { MP.store.set('replay', null); setup(el); };
+      });
   }
 
   function kpis(st) {

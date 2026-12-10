@@ -1,0 +1,55 @@
+# Nightly stock screener and market stats for every NSE main-board stock
+# (scripts/build_screener.py -> data/screener/). Runs on weekdays after the NSE close;
+# the second run is a backup in case Yahoo is late with the day's close.
+# Run it by hand from the Actions tab ("Run workflow") at any time.
+name: Screener data
+
+on:
+  schedule:
+    - cron: "0 13 * * 1-5"    # 18:30 IST
+    - cron: "45 16 * * 1-5"   # 22:15 IST (backup)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: screener-data
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install yfinance
+        run: pip install --quiet yfinance
+      - name: Scan every NSE stock
+        run: python scripts/build_screener.py
+      - name: Commit if anything changed
+        id: commit
+        run: |
+          AS_OF=$(grep -o '"asOf":"[0-9-]*"' data/screener/picks.js | head -1 | cut -d'"' -f4)
+          git add data/screener
+          if git diff --cached --quiet; then
+            echo "Nothing new (market holiday, or same data as the last run)."
+            echo "changed=0" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Screener data for $AS_OF"
+          git pull --rebase --quiet origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+          echo "changed=1" >> "$GITHUB_OUTPUT"
+      - name: Ask GitHub Pages to rebuild
+        if: steps.commit.outputs.changed == '1'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" --silent

@@ -123,6 +123,26 @@ Calls are saved in the `forward` store doc and synced per call.
 
     python scripts/build_forward.py
 
+## Stock screener (`#picks`) and market stats (`#market`)
+
+`scripts/build_screener.py` downloads ~3 years of daily candles for every NSE main-board stock
+(the list in `data/symbols/nse.js`), then:
+
+- **Picks**: every liquid stock (price over ₹20, over ₹5 crore traded a day) is scored on the daily
+  and the weekly chart against the trade checklist (zone, pattern, trend before, volume, RSI, MACD,
+  EMA, reward:risk, long-term trend) for four setups: bounce at support (RSI under 40), breakout
+  (RSI over 60), rejected at resistance (RSI over 60) and breakdown (RSI under 40). The 10 best
+  scores (5+ of 9) per setup are listed. No look-ahead.
+- **Market stats**: one row per stock; the page builds top gainers/losers (1D/1W/1M/1Y), most active,
+  volume shockers, 52-week highs/lows, RSI counts and breadth for Nifty 50 / Nifty 500 / all NSE.
+- **Track record**: each pick is graded on the candles after it (target or stop first, in R).
+
+Charts and "Replay the run-up" load live candles through the price proxy; each pick also opens the
+paper trading order ticket (`trade.html#pick/<SYM>/<buy|sell>/<stop>/<target>`).
+`.github/workflows/screener-data.yml` runs it every weekday at 18:30 IST (backup 22:15 IST); about 5 minutes.
+
+    python scripts/build_screener.py                 # add --backfill 60 once to fill the track record
+
 ## More real examples (volume, Fibonacci, pivots, VWAP, SuperTrend)
 
     python scripts/find_more_examples.py --cache /tmp/mpdata

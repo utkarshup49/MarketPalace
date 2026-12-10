@@ -23,9 +23,19 @@ window.MP = window.MP || {};
     },
     get: function (sym, tf) { return files[sym + '/' + tf]; },
     /* Promise of {sym, tf, cs, events, info}. Uses a script tag so it also works from file://. */
+    /* Candles fetched at run time (e.g. a screener pick outside the bundled Nifty 50). */
+    put: function (sym, tf, cs, info) {
+      const key = sym + '/' + tf;
+      files[key] = { sym: sym, tf: tf, cs: cs, events: [], info: info || ((MP.marketIndex || {}).symbols || {})[sym] || { name: sym, tv: 'NSE:' + sym }, live: true };
+      return files[key];
+    },
     load: function (sym, tf) {
       const key = sym + '/' + tf;
       if (files[key]) return Promise.resolve(files[key]);
+      /* Not bundled: daily candles from Yahoo through the site's price proxy (js/practice/live.js). */
+      if (!(((MP.marketIndex || {}).symbols || {})[sym] || {})[tf] && tf === '1d' && MP.live) {
+        return MP.live.daily(sym).then(function (cs) { return MP.market.put(sym, tf, cs); });
+      }
       return new Promise(function (ok, fail) {
         if (!waiting[key]) {
           waiting[key] = [];
