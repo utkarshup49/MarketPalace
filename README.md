@@ -135,6 +135,10 @@ Calls are saved in the `forward` store doc and synced per call.
   scores (5+ of 9) per setup are listed. No look-ahead.
 - **Market stats**: one row per stock; the page builds top gainers/losers (1D/1W/1M/1Y), most active,
   volume shockers, 52-week highs/lows, RSI counts and breadth for Nifty 50 / Nifty 500 / all NSE.
+- **Scanner sections** (`#picks/x/highs|lows|momentum|weekly`): new/near all-time highs (Yahoo history back to
+  the 1990s, kept in `data/screener/ath.json` and adjusted for later splits/bonuses), 52-week highs/lows,
+  20-day breakouts on volume, Bollinger squeezes, golden/death crosses, strength vs the Nifty, and weekly-chart
+  signals, each list sorted by a 0-100 priority (how many signs of strength or weakness line up).
 - **Track record**: each pick is graded on the candles after it (target or stop first, in R).
 
 Charts and "Replay the run-up" load live candles through the price proxy; each pick also opens the

@@ -54,6 +54,7 @@ from datetime import datetime, timezone, date, timedelta
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import patterns as P  # noqa: E402
 
+ANCHOR = "2023-01-02"    # first daily candle downloaded (fixed, so the all-time-high bookkeeping stays simple)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "data", "screener")
 SYMS = os.path.join(ROOT, "data", "symbols", "nse.js")
@@ -75,21 +76,25 @@ def load_symbols():
     return [(r[0], r[1], r[2]) for r in rows]
 
 
-def download_all(tickers, cache):
-    """{yahoo ticker: [(date str, o, h, l, c, v), ...]} for ~3 years of daily candles."""
-    path = os.path.join(cache, "daily.pkl") if cache else None
+def download_all(tickers, cache, start=None, end=None, name="daily", splits=None):
+    """{yahoo ticker: [(date str, o, h, l, c, v), ...]} of daily candles from `start` (default ANCHOR).
+    If `splits` is a dict, it is filled with {ticker: [(date str, ratio), ...]} (splits and bonus issues)."""
+    start = start or ANCHOR
+    path = os.path.join(cache, name + ".pkl") if cache else None
     if path and os.path.exists(path):
-        got = pickle.load(open(path, "rb"))
+        got, sp = pickle.load(open(path, "rb"))
         if all(t in got for t in tickers):
+            if splits is not None:
+                splits.update(sp)
             return got
     import yfinance as yf
-    out = {}
+    out, sp = {}, {}
     for b in range(0, len(tickers), BATCH):
         part = tickers[b:b + BATCH]
         for attempt in range(3):
             try:
-                df = yf.download(part, period="3y", interval="1d", auto_adjust=False, group_by="ticker",
-                                 threads=True, progress=False)
+                df = yf.download(part, start=start, end=end, interval="1d", auto_adjust=False, group_by="ticker",
+                                 actions=True, threads=True, progress=False)
                 break
             except Exception as ex:  # rate limit: wait and retry
                 print("retry batch", b, ex, file=sys.stderr)
@@ -110,11 +115,18 @@ def download_all(tickers, cache):
                 rows.append((ts.strftime("%Y-%m-%d"), float(o), float(h2), float(l2), float(c), float(v if v == v else 0)))
             if rows:
                 out[t] = rows
+            if "Stock Splits" in d:
+                ss = d["Stock Splits"]
+                ss = ss[ss > 0]
+                if len(ss):
+                    sp[t] = [(ts.strftime("%Y-%m-%d"), float(x)) for ts, x in ss.items()]
         print("downloaded %d/%d" % (min(b + BATCH, len(tickers)), len(tickers)), file=sys.stderr)
         time.sleep(1)
     if path:
         os.makedirs(cache, exist_ok=True)
-        pickle.dump(out, open(path, "wb"))
+        pickle.dump((out, sp), open(path, "wb"))
+    if splits is not None:
+        splits.update(sp)
     return out
 
 
@@ -403,6 +415,143 @@ def chart_pattern(sym, cs, side):
     return max(sigs, key=lambda s: s["e"]) if sigs else None
 
 
+
+# ---------------------------------------------------------------- scanners (all-time highs, 52 weeks, momentum, weekly)
+ATH_FILE = os.path.join(OUT, "ath.json")
+
+
+def load_ath(series, splits, as_of, cache):
+    """Highest high BEFORE ANCHOR for each stock (the daily download starts at ANCHOR).
+    Kept in data/screener/ath.json as {sym: [high, date of that high, day it was measured]}, so only
+    new symbols need the long download. Prices are in the terms of the day measured: a later split
+    or bonus (Yahoo's 'Stock Splits') divides it. null = listed after ANCHOR (no earlier history)."""
+    doc = json.load(open(ATH_FILE)) if os.path.exists(ATH_FILE) else {}
+    if doc.get("anchor") != ANCHOR:
+        doc = {"anchor": ANCHOR, "pre": {}}
+    pre = doc["pre"]
+    missing = [s for s in series if s not in pre]
+    if missing:
+        print("long history for %d stocks" % len(missing), file=sys.stderr)
+        old = download_all([m + ".NS" for m in missing], cache, start="1994-01-01", end=ANCHOR, name="pre")
+        for m in missing:
+            rows = old.get(m + ".NS")
+            if rows:
+                top = max(rows, key=lambda r: r[2])
+                pre[m] = [round(top[2], 2), top[0], as_of]
+            elif series[m][2][0]["t"] > "2023-01-31":   # listed after ANCHOR: the download holds its whole life
+                pre[m] = None
+            # else: Yahoo did not answer for it this time; try again next run
+    out = {}
+    for sym, v in pre.items():
+        if v is None:
+            out[sym] = (None, None)
+            continue
+        f = 1.0
+        for d, r in splits.get(sym + ".NS", []):
+            if d > v[2]:
+                f *= r
+        out[sym] = (v[0] / f, v[1])
+    with open(ATH_FILE, "w") as fh:
+        json.dump(doc, fh, separators=(",", ":"), sort_keys=True)
+        fh.write("\n")
+    return out
+
+
+def stdev(xs):
+    m = sum(xs) / len(xs)
+    return math.sqrt(sum((x - m) ** 2 for x in xs) / len(xs))
+
+
+def features(sym, cs, ath_pre, nifty):
+    """Scanner facts for one stock at its last candle (nothing after it). Keys are short: see SCAN_KEYS in js/pages/screener.js."""
+    i = len(cs) - 1
+    k = cs[i]
+    cl = [c["c"] for c in cs]
+    f = {"sym": sym, "c": round(k["c"], 2), "d1": round((cl[i] / cl[i - 1] - 1) * 100, 2)}
+    # all-time high
+    if sym in ath_pre:
+        ph, pd = ath_pre[sym]
+        prev_hi = max(c["h"] for c in cs[:i])
+        prev_d = max(cs[:i], key=lambda c: c["h"])["t"]
+        if ph is not None and ph > prev_hi:
+            prev_hi, prev_d = ph, pd
+        ath, ath_d = (k["h"], k["t"]) if k["h"] > prev_hi else (prev_hi, prev_d)
+        f.update(ath=round(ath, 2), athD=ath_d, pAth=round((k["c"] / ath - 1) * 100, 2), athNew=int(k["h"] > prev_hi),
+                 athClose=int(k["c"] > prev_hi))
+    # 52 weeks
+    yr = cs[max(0, i - 250):i]
+    h52, l52 = max(c["h"] for c in yr), min(c["l"] for c in yr)
+    f.update(hi52=round(max(h52, k["h"]), 2), lo52=round(min(l52, k["l"]), 2), new52=int(k["h"] > h52), new52lo=int(k["l"] < l52),
+             pHi52=round((k["c"] / max(h52, k["h"]) - 1) * 100, 2), pLo52=round((k["c"] / min(l52, k["l"]) - 1) * 100, 2))
+    # volume, range, breakouts
+    v20 = [c["v"] for c in cs[i - 20:i]]
+    va = sum(v20) / 20
+    f["volx"] = round(k["v"] / va, 2) if va > 0 else None
+    hi20, lo20 = max(c["h"] for c in cs[i - 20:i]), min(c["l"] for c in cs[i - 20:i])
+    f["brk20"] = 1 if k["c"] > hi20 else -1 if k["c"] < lo20 else 0
+    f["gap"] = 1 if k["o"] > cs[i - 1]["h"] else -1 if k["o"] < cs[i - 1]["l"] else 0
+    f["cnh"] = round((k["c"] - k["l"]) / (k["h"] - k["l"]), 2) if k["h"] > k["l"] else 0.5
+    base = cs[i - 15:i + 1]
+    f["base"] = round((max(c["h"] for c in base) - min(c["l"] for c in base)) / k["c"] * 100, 1)
+    # trend and averages
+    s20, s50, s200 = sma(cl, 20), sma(cl, 50), sma(cl, 200)
+    f["tr"] = 1 if cl[i] > s50[i] and s20[i] > s50[i] else -1 if cl[i] < s50[i] and s20[i] < s50[i] else 0
+    f["a50"] = int(cl[i] > s50[i])
+    f["a200"] = None if s200[i] is None else int(cl[i] > s200[i])
+    cross = 0
+    for j in range(i - 9, i + 1):
+        if s200[j - 1] is not None and s200[j] is not None:
+            if s50[j - 1] <= s200[j - 1] and s50[j] > s200[j]:
+                cross = 1
+            elif s50[j - 1] >= s200[j - 1] and s50[j] < s200[j]:
+                cross = -1
+    f["cross"] = cross
+    r = rsi(cl)
+    f["rsi"] = round(r[i], 1)
+    # Bollinger squeeze: band width among the narrowest 10% of the last 120 days, in the last 5 days
+    bw = [None] * len(cl)
+    for j in range(i - 125, i + 1):
+        w = cl[j - 19:j + 1]
+        m = sum(w) / 20
+        bw[j] = 4 * stdev(w) / m
+    recent = bw[i - 120:i + 1]
+    tight = sorted(recent)[len(recent) // 10]
+    sq = any(bw[j] <= tight for j in range(i - 5, i))
+    w = cl[i - 19:i + 1]
+    m, sd = sum(w) / 20, stdev(w)
+    f["sqz"] = (1 if k["c"] > m + 2 * sd else -1 if k["c"] < m - 2 * sd else 2) if sq else 0
+    # relative strength vs Nifty 50 (3 and 6 months)
+    for n, key in ((63, "rs3"), (126, "rs6")):
+        nd = nifty.get(cs[i - n]["t"]) if i >= n else None
+        nn = nifty.get(k["t"])
+        f[key] = round(((cl[i] / cl[i - n]) - (nn / nd)) * 100, 1) if nd and nn else None
+    f["r3"] = round((cl[i] / cl[i - 63] - 1) * 100, 1)
+    # weekly chart
+    wk = weekly(cs)
+    wc = [c["c"] for c in wk]
+    j = len(wk) - 1
+    w10, w40 = sma(wc, 10), sma(wc, 40)
+    f["wTr"] = 1 if wc[j] > w10[j] > w40[j] else -1 if wc[j] < w10[j] < w40[j] else 0
+    wr = rsi(wc)
+    f["wRsi"] = round(wr[j], 1)
+    f["wRsiX"] = 1 if wr[j] > 60 and min(wr[j - 2:j]) <= 60 else -1 if wr[j] < 40 and max(wr[j - 2:j]) >= 40 else 0
+    wm, ws = macd(wc)
+    f["wMacdX"] = 0
+    for q in (j - 1, j):
+        if wm[q - 1] <= ws[q - 1] and wm[q] > ws[q]:
+            f["wMacdX"] = 1
+        elif wm[q - 1] >= ws[q - 1] and wm[q] < ws[q]:
+            f["wMacdX"] = -1
+    prior = wk[max(0, j - 26):j]
+    f["wBrk"] = 1 if wc[j] > max(c["h"] for c in prior) else -1 if wc[j] < min(c["l"] for c in prior) else 0
+    # Priority: how many signs of strength (or weakness) line up, 0-100
+    up = 20 * (f["wTr"] == 1) + 15 * (f["tr"] == 1) + 15 * (f["pHi52"] >= -5) + (min(15, f["rs3"] / 2) if f["rs3"] and f["rs3"] > 0 else 0) \
+        + 10 * bool(f["volx"] and f["volx"] >= 1.5) + 10 * (55 <= f["rsi"] <= 75) + 10 * (f["base"] <= 8) + 5 * (f["cnh"] >= 0.7)
+    dn = 20 * (f["wTr"] == -1) + 15 * (f["tr"] == -1) + 15 * (f["pLo52"] <= 5) + (min(15, -f["rs3"] / 2) if f["rs3"] and f["rs3"] < 0 else 0) \
+        + 10 * bool(f["volx"] and f["volx"] >= 1.5) + 10 * (25 <= f["rsi"] <= 45) + 10 * (f["base"] <= 8) + 5 * (f["cnh"] <= 0.3)
+    f["up"], f["dn"] = round(up), round(dn)
+    return f
+
 # ---------------------------------------------------------------- stats rows
 STAT_COLS = ["sym", "name", "tier", "c", "d1", "w1", "m1", "y1", "vol", "val", "volx", "rsi", "hi52", "lo52", "pHi", "a200", "last"]
 
@@ -456,6 +605,11 @@ def grade(pick, cs):
 
 
 # ---------------------------------------------------------------- main
+def liquid(cs, as_of):
+    return cs[-1]["t"] == as_of and cs[-1]["c"] >= MIN_PRICE and len(cs) >= 260 and \
+        sum(c["c"] * c["v"] for c in cs[-20:]) / 20 >= MIN_TURNOVER
+
+
 def make_picks(series, as_of):
     """Score every liquid stock that has a candle on as_of (candles after it are ignored)."""
     last_day = date.fromisoformat(as_of)
@@ -564,7 +718,8 @@ def main():
     if args.limit:
         syms = syms[:args.limit]
     tickers = [s[0] + ".NS" for s in syms] + [x[0] for x in INDICES]
-    data = download_all(tickers, args.cache)
+    splits = {}
+    data = download_all(tickers, args.cache, splits=splits)
     print("got %d of %d" % (len(data), len(tickers)), file=sys.stderr)
 
     series = {}
@@ -576,6 +731,22 @@ def main():
         sys.exit("Too few stocks downloaded (%d); not writing anything" % len(series))
     lasts = [v[2][-1]["t"] for v in series.values()]
     as_of = max(set(lasts), key=lasts.count)
+
+    # ---- scanners: every liquid stock's facts (all-time high, 52 weeks, momentum, weekly chart)
+    ath = load_ath(series, splits, as_of, args.cache)
+    nifty = {r[0]: r[4] for r in data.get("^NSEI", [])}
+    scan = []
+    for sym, (name, tier, cs) in series.items():
+        if not liquid(cs, as_of):
+            continue
+        try:
+            f = features(sym, cs, ath, nifty)
+        except (ZeroDivisionError, TypeError, IndexError, ValueError) as ex:
+            print("scan", sym, ex, file=sys.stderr)
+            continue
+        f.update(name=name.replace(" Ltd", "").replace(" Limited", ""), tier=tier)
+        scan.append(f)
+    print("scanners: %d stocks, %d at an all-time high" % (len(scan), sum(1 for f in scan if f.get("athNew"))), file=sys.stderr)
 
     # ---- stats
     rows = [stat_row(sym, name.replace(" Ltd", "").replace(" Limited", ""), tier, cs) for sym, (name, tier, cs) in series.items()]
@@ -640,6 +811,8 @@ def main():
 
     write("picks.js", "screenerPicks", dict(meta, d=picks["d"], w=picks["w"], track=track, trackSum=summary, trackSince=since),
           "Today's screener picks (daily and weekly charts) and how earlier picks did.")
+    write("scan.js", "screenerScan", {"asOf": as_of, "built": built, "weekDone": week_done, "rows": scan},
+          "Scanner facts for every liquid NSE stock: all-time and 52-week highs/lows, breakouts, momentum, weekly chart.")
     write("stats.js", "screenerStats", {"asOf": as_of, "built": built, "cols": STAT_COLS, "rows": rows, "indices": idx},
           "Market stats for every NSE main-board stock.")
     with open(hpath, "w") as f:

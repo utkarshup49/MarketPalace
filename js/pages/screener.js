@@ -54,6 +54,7 @@
   }
   const picks = function () { return loadFile('picks', 'screenerPicks'); };
   const stats = function () { return loadFile('stats', 'screenerStats'); };
+  const scan = function () { return loadFile('scan', 'screenerScan'); };
 
   /* Daily candles for a chart: live first (fresh), then the bundled files. */
   function candlesFor(sym) {
@@ -125,6 +126,11 @@
     const el = MP.ui.$('#sc', main);
     PR.loading(el, 'Loading today\'s picks…');
     if (args[0] === 'chart' && args[1]) return chartView(el, decodeURIComponent(args[1]));
+    if (args[0] === 'x' && SECTIONS[args[1]]) {
+      PR.loading(el, 'Loading the scanners…');
+      Promise.all([scan(), picks().catch(function () { return null; })]).then(function (r) { if (PR.here(el)) scanView(el, r[0], r[1], args[1]); }).catch(function (e) { PR.fail(el, e); });
+      return;
+    }
     picks().then(function (D) {
       if (!PR.here(el)) return;
       if (args[0] === 's') return pickView(el, D, args[1], args[2], decodeURIComponent(args[3] || ''));
@@ -135,7 +141,7 @@
 
   function header(D, tf, side) {
     const built = new Date(D.built.replace('Z', ':00Z')).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
-    return '<h1>' + (tf === 'w' ? 'This week\'s picks' : 'Today\'s picks') + '</h1>' +
+    return topBar(side === 'track' ? 'track' : 'checklist') + '<h1>' + (tf === 'w' ? 'This week\'s checklist picks' : 'Today\'s checklist picks') + '</h1>' +
       '<p class="muted pintro">Every evening the screener runs the trade checklist on all ' + D.scanned.toLocaleString('en-IN') + ' NSE stocks it could download, on the ' +
       (tf === 'w' ? 'weekly' : 'daily') + ' chart. Only the ' + D.liquid.toLocaleString('en-IN') + ' liquid ones (price over ₹' + D.rules.minPrice + ', over ₹' + D.rules.minTurnoverCr + ' crore traded a day) can be picked. Each list shows the ' + D.rules.top + ' best scores with at least ' + D.rules.minScore + ' of 9 points.</p>' +
       '<div class="fw-head"><div><b>Data as of ' + fmtDate(D.asOf) + ' close</b><span class="muted"> · updated ' + built + '</span></div>' +
@@ -147,7 +153,7 @@
     const P = prefs();
     const tier = P.tier != null ? String(P.tier) : '2';
     let h = header(D, tf, side);
-    if (side === 'track') { el.innerHTML = h + trackView(D) + disclaimer(); wireTop(el, tf, side); return; }
+    if (side === 'track') { el.innerHTML = h + trackView(D) + disclaimer(); wireTop(el, tf, side); wireSearch(el); return; }
     h += '<div class="pbar">' + seg('tier', TIERS, tier) + '</div>';
     const keys = side === 'buy' ? ['buyBounce', 'buyBreak'] : ['sellBounce', 'sellBreak'];
     keys.forEach(function (k) {
@@ -161,6 +167,7 @@
       '<p class="small">These are the site\'s <a href="#checklist">trade checklist</a> points, scored the same way for every stock. Varsity uses RSI and MACD only as confirmation: a high score is a reason to look at the chart, not a reason to trade. Ties are broken by reward to risk, then by how much the stock trades.</p></details>' + disclaimer();
     el.innerHTML = h;
     wireTop(el, tf, side);
+    wireSearch(el);
   }
   function card(r, tf, k) {
     const L = LISTS[k], pn = patName(r.pat, L.side);
@@ -261,25 +268,168 @@
 
   /* Any stock: chart plus its stats row */
   function chartView(el, sym) {
-    Promise.all([stats().catch(function () { return null; }), picks().catch(function () { return null; })]).then(function (res) {
+    Promise.all([stats().catch(function () { return null; }), picks().catch(function () { return null; }), scan().catch(function () { return null; })]).then(function (res) {
       if (!PR.here(el)) return;
-      const S = res[0], D = res[1];
+      const S = res[0], D = res[1], SC = res[2];
+      const facts = SC ? SC.rows.find(function (x) { return x.sym === sym; }) : null;
       const row = S ? rowObj(S, S.rows.find(function (x) { return x[0] === sym; })) : null;
       const P = prefs(), tf = P.chartTf === 'w' ? 'w' : 'd';
       const inPicks = [];
       if (D) ['d', 'w'].forEach(function (t) { Object.keys(LISTS).forEach(function (k) { if ((D[t][k] || []).some(function (r) { return r.sym === sym; })) inPicks.push([t, k]); }); });
-      let h = '<div class="crumb"><a href="javascript:history.back()">← Back</a> · <a href="#market">Market stats</a> · <a href="#picks">Picks</a></div><h1>' + esc(sym) + (row ? ' <span class="muted">' + esc(row.name) + '</span>' : '') + '</h1>';
+      let h = topBar('') + '<div class="crumb"><a href="javascript:history.back()">← Back</a> · <a href="#market">Market stats</a></div><h1>' + esc(sym) + (row ? ' <span class="muted">' + esc(row.name) + '</span>' : '') + '</h1>';
       if (row) h += '<p class="small">₹' + PR.px(row.c) + ' <b class="' + cls(row.d1) + '">' + pct(row.d1) + '</b> today · 1W <span class="' + cls(row.w1) + '">' + pct(row.w1, 1) + '</span> · 1M <span class="' + cls(row.m1) + '">' + pct(row.m1, 1) + '</span> · 1Y <span class="' + cls(row.y1) + '">' + pct(row.y1, 1) + '</span>' +
         ' · RSI ' + (row.rsi == null ? '–' : Math.round(row.rsi)) + ' · volume ' + (row.volx == null ? '–' : row.volx.toFixed(1) + '× avg') + ' · ₹' + row.val.toFixed(1) + ' cr traded' + (row.pHi != null ? ' · ' + Math.abs(row.pHi).toFixed(1) + '% below the 52-week high' : '') + '</p>';
       if (inPicks.length) h += '<p class="okbox">In today\'s screener: ' + inPicks.map(function (p) { return '<a href="#picks/s/' + p[0] + '/' + p[1] + '/' + encodeURIComponent(sym) + '">' + LISTS[p[1]].name + ' (' + (p[0] === 'w' ? 'weekly' : 'daily') + ')</a>'; }).join(', ') + '</p>';
+      if (!row && S) h += '<p class="err">' + esc(sym) + ' is not in today\'s NSE list. Check the symbol (Zomato is now ETERNAL, for example).</p>';
+      h += facts ? factsHtml(facts) : row ? '<p class="small muted">Too thinly traded for the scanners (they need over ₹5 crore a day).</p>' : '';
       h += '<div class="pbar">' + seg('ctf', [['d', 'Daily'], ['w', 'Weekly']], tf) + '</div><div id="scChart" class="sc-chart"></div>' +
         '<div class="btnrow sc-actions"><a class="btn" href="' + tradeHref(sym, 1) + '">📝 Paper trade it</a><a class="btn ghost" href="' + replayHref(sym) + '">⏯️ Replay the last 3 months</a><a class="btn ghost" href="' + tvHref(sym) + '" target="_blank" rel="noopener">TradingView ↗</a></div>' + disclaimer();
       el.innerHTML = h;
       drawChart(MP.ui.$('#scChart', el), sym, tf, {});
+      wireSearch(el);
       MP.ui.$$('.seg[data-k=ctf] button', el).forEach(function (b) {
         b.onclick = function () { setPref('chartTf', b.dataset.v); MP.ui.$$('.seg[data-k=ctf] button', el).forEach(function (x) { x.classList.toggle('on', x === b); }); drawChart(MP.ui.$('#scChart', el), sym, b.dataset.v, {}); };
       });
     });
+  }
+
+
+  /* ---------------- scanner sections (#picks/x/<section>) ---------------- */
+  const up = function (r) { return r.up; }, dn = function (r) { return r.dn; };
+  const SECTIONS = {
+    highs: { name: 'Near highs', icon: '🏔️', intro: 'Stocks making or near new highs. Strong stocks tend to stay strong, but buying right at a high needs a plan for a pullback: Varsity\'s rule of a stop under the last support still applies.', lists: [
+      { id: 'ath', name: 'New all-time high today', dir: 1, f: function (r) { return r.athNew; }, m: function (r) { return 'High ₹' + PR.px(r.hi52) + (r.athClose ? ', closed above the old record' : ', but closed back under the old record'); } },
+      { id: 'athNear', name: 'Within 5% of the all-time high', dir: 1, f: function (r) { return r.pAth != null && !r.athNew && r.pAth >= -5; }, m: function (r) { return Math.abs(r.pAth).toFixed(1) + '% below the record ₹' + PR.px(r.ath) + ' (' + fmtDate(r.athD) + ')'; } },
+      { id: 'hi52', name: 'New 52-week high today', dir: 1, f: function (r) { return r.new52 && !r.athNew; }, m: function (r) { return r.pAth != null ? Math.abs(r.pAth).toFixed(0) + '% below the all-time high' : ''; } },
+      { id: 'hi52Near', name: 'Within 3% of the 52-week high', dir: 1, f: function (r) { return !r.new52 && r.pHi52 >= -3; }, m: function (r) { return Math.abs(r.pHi52).toFixed(1) + '% below ₹' + PR.px(r.hi52); } }
+    ] },
+    lows: { name: 'Near lows', icon: '🕳️', intro: 'Stocks making or near new lows. A new low means sellers are in charge: these suit short setups, or a watch list for a bounce once a bullish pattern appears at support. Catching a falling knife is the classic beginner mistake.', lists: [
+      { id: 'lo52', name: 'New 52-week low today', dir: -1, f: function (r) { return r.new52lo; }, m: function (r) { return r.pAth != null ? Math.abs(r.pAth).toFixed(0) + '% below the all-time high' : ''; } },
+      { id: 'lo52Near', name: 'Within 3% of the 52-week low', dir: -1, f: function (r) { return !r.new52lo && r.pLo52 <= 3; }, m: function (r) { return r.pLo52.toFixed(1) + '% above ₹' + PR.px(r.lo52); } },
+      { id: 'oversold', name: 'Oversold (RSI under 30)', dir: -1, f: function (r) { return r.rsi < 30; }, m: function (r) { return 'RSI ' + Math.round(r.rsi) + (r.pLo52 <= 5 ? ' · near the 52-week low' : ''); } },
+      { id: 'athFar', name: 'Down 50%+ from the all-time high, now above the 50-day average', dir: 1, f: function (r) { return r.pAth != null && r.pAth <= -50 && r.a50; }, m: function (r) { return Math.abs(r.pAth).toFixed(0) + '% below the record ₹' + PR.px(r.ath); } }
+    ] },
+    momentum: { name: 'Breakouts & momentum', icon: '🚀', intro: 'Price breaking out of a range, volatility squeezes, moving-average crosses and stocks beating the Nifty. Breakouts on high volume are more trustworthy (Varsity: volume confirms).', lists: [
+      { id: 'brkUp', name: '20-day breakout on high volume', dir: 1, f: function (r) { return r.brk20 === 1 && r.volx >= 1.5; }, m: function (r) { return 'Closed above the 20-day high · volume ' + r.volx.toFixed(1) + '×'; } },
+      { id: 'sqzUp', name: 'Squeeze breakout up', dir: 1, f: function (r) { return r.sqz === 1; }, m: function (r) { return 'Bands were at their narrowest; closed above the upper band'; } },
+      { id: 'coil', name: 'Coiling near highs (squeeze, not broken yet)', dir: 1, f: function (r) { return r.sqz === 2 && r.pHi52 >= -10; }, m: function (r) { return '15-day range ' + r.base.toFixed(1) + '% · ' + Math.abs(r.pHi52).toFixed(1) + '% below the 52-week high'; } },
+      { id: 'rs', name: 'Beating the Nifty (3 months) in a weekly uptrend', dir: 1, f: function (r) { return r.rs3 >= 10 && r.wTr === 1; }, m: function (r) { return '3 months ' + pct(r.r3, 1) + ', ' + r.rs3.toFixed(0) + ' points better than the Nifty'; } },
+      { id: 'golden', name: 'Golden cross (50-day above 200-day, last 10 days)', dir: 1, f: function (r) { return r.cross === 1; }, m: function (r) { return r.a200 ? 'Price above the 200-day average' : 'Price still under the 200-day average'; } },
+      { id: 'gapUp', name: 'Gap up on high volume', dir: 1, f: function (r) { return r.gap === 1 && r.volx >= 1.5; }, m: function (r) { return 'Opened above yesterday\'s high · volume ' + r.volx.toFixed(1) + '×'; } },
+      { id: 'brkDn', name: '20-day breakdown on high volume', dir: -1, f: function (r) { return r.brk20 === -1 && r.volx >= 1.5; }, m: function (r) { return 'Closed below the 20-day low · volume ' + r.volx.toFixed(1) + '×'; } },
+      { id: 'sqzDn', name: 'Squeeze breakdown', dir: -1, f: function (r) { return r.sqz === -1; }, m: function (r) { return 'Bands were at their narrowest; closed below the lower band'; } },
+      { id: 'death', name: 'Death cross (50-day below 200-day, last 10 days)', dir: -1, f: function (r) { return r.cross === -1; }, m: function (r) { return 'RSI ' + Math.round(r.rsi); } }
+    ] },
+    weekly: { name: 'Weekly (higher timeframe)', icon: '🗓️', intro: 'The weekly chart decides the main trend; the daily chart decides the timing. Varsity\'s checklist asks for the primary trend first. Weekly uptrend = weekly close above the 10-week average, and the 10-week above the 40-week.', weekNote: true, lists: [
+      { id: 'wPull', name: 'Weekly uptrend, daily pullback (RSI under 45)', dir: 1, f: function (r) { return r.wTr === 1 && r.rsi < 45; }, m: function (r) { return 'Daily RSI ' + Math.round(r.rsi) + ' · weekly RSI ' + Math.round(r.wRsi); } },
+      { id: 'wBrk', name: 'Weekly close above the 26-week high', dir: 1, f: function (r) { return r.wBrk === 1; }, m: function (r) { return 'Weekly RSI ' + Math.round(r.wRsi); } },
+      { id: 'wRsi', name: 'Weekly RSI just crossed above 60', dir: 1, f: function (r) { return r.wRsiX === 1; }, m: function (r) { return 'Weekly RSI ' + Math.round(r.wRsi); } },
+      { id: 'wMacd', name: 'Weekly MACD crossed above its signal', dir: 1, f: function (r) { return r.wMacdX === 1; }, m: function (r) { return r.wTr === 1 ? 'In a weekly uptrend' : r.wTr === -1 ? 'Still in a weekly downtrend' : 'Weekly trend mixed'; } },
+      { id: 'wBounce', name: 'Weekly downtrend, daily bounce (RSI over 55)', dir: -1, f: function (r) { return r.wTr === -1 && r.rsi > 55; }, m: function (r) { return 'Daily RSI ' + Math.round(r.rsi) + ' · weekly RSI ' + Math.round(r.wRsi); } },
+      { id: 'wBrkDn', name: 'Weekly close below the 26-week low', dir: -1, f: function (r) { return r.wBrk === -1; }, m: function (r) { return 'Weekly RSI ' + Math.round(r.wRsi); } },
+      { id: 'wMacdDn', name: 'Weekly MACD crossed below its signal', dir: -1, f: function (r) { return r.wMacdX === -1; }, m: function (r) { return 'Weekly RSI ' + Math.round(r.wRsi); } }
+    ] }
+  };
+  function topBar(cur) {
+    const tabs = [['checklist', '✅ Checklist picks', '#picks']].concat(Object.keys(SECTIONS).map(function (k) { return [k, SECTIONS[k].icon + ' ' + SECTIONS[k].name, '#picks/x/' + k]; }))
+      .concat([['track', '📊 Track record', '#picks/d/track']]);
+    return '<div class="sc-tabs sc-sections">' + tabs.map(function (t) { return '<a href="' + t[2] + '" class="' + (t[0] === cur ? 'on' : '') + '">' + t[1] + '</a>'; }).join('') + '</div>' +
+      '<div class="sc-find"><input id="scFind" list="scFindList" type="search" placeholder="Look up any stock: symbol or name" autocomplete="off" autocapitalize="characters" aria-label="Look up any stock"><datalist id="scFindList"></datalist></div>';
+  }
+  function wireSearch(el) {
+    const inp = MP.ui.$('#scFind', el); if (!inp) return;
+    const fill = function () {
+      stats().then(function (S) {
+        const dl = MP.ui.$('#scFindList', el); if (!dl || dl.children.length) return;
+        dl.innerHTML = S.rows.map(function (r) { return '<option value="' + esc(r[0]) + '">' + esc(r[1]) + '</option>'; }).join('');
+      }).catch(function () {});
+    };
+    inp.addEventListener('focus', fill, { once: true });
+    const go = function () {
+      const v = inp.value.trim().toUpperCase(); if (!v) return;
+      const S = MP.screenerStats;
+      let sym = v;
+      if (S && !S.rows.some(function (r) { return r[0] === v; })) {
+        const hit = S.rows.find(function (r) { return r[1].toUpperCase().indexOf(v) >= 0; });
+        if (hit) sym = hit[0];
+      }
+      location.hash = '#picks/chart/' + encodeURIComponent(sym);
+    };
+    inp.addEventListener('change', go);
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); });
+  }
+  function tags(r) {
+    const t = [];
+    if (r.athNew) t.push(['g', 'New all-time high']); else if (r.pAth != null && r.pAth >= -5) t.push(['g', 'Near all-time high']);
+    if (r.new52 && !r.athNew) t.push(['g', '52W high']); else if (!r.new52 && r.pHi52 >= -3 && !(r.pAth >= -5)) t.push(['g', 'Near 52W high']);
+    if (r.new52lo) t.push(['r', '52W low']); else if (r.pLo52 <= 3) t.push(['r', 'Near 52W low']);
+    if (r.wTr) t.push([r.wTr > 0 ? 'g' : 'r', 'Weekly ' + (r.wTr > 0 ? 'uptrend' : 'downtrend')]);
+    if (r.tr) t.push([r.tr > 0 ? 'g' : 'r', 'Daily ' + (r.tr > 0 ? 'uptrend' : 'downtrend')]);
+    if (r.volx >= 1.5) t.push(['b', 'Volume ' + r.volx.toFixed(1) + '×']);
+    if (r.rs3 != null && Math.abs(r.rs3) >= 5) t.push([r.rs3 > 0 ? 'g' : 'r', (r.rs3 > 0 ? 'Beats' : 'Lags') + ' Nifty ' + (r.rs3 > 0 ? '+' : '') + r.rs3.toFixed(0) + ' (3M)']);
+    if (r.sqz === 2) t.push(['b', 'Squeeze']); else if (r.sqz) t.push([r.sqz > 0 ? 'g' : 'r', 'Squeeze break ' + (r.sqz > 0 ? 'up' : 'down')]);
+    if (r.cross) t.push([r.cross > 0 ? 'g' : 'r', r.cross > 0 ? 'Golden cross' : 'Death cross']);
+    if (r.rsi > 70 || r.rsi < 30) t.push(['b', 'RSI ' + Math.round(r.rsi)]);
+    return t;
+  }
+  function chips(r) { return '<div class="sc-chips">' + tags(r).map(function (x) { return '<span class="sc-chip ' + x[0] + '">' + esc(x[1]) + '</span>'; }).join('') + '</div>'; }
+  function inChecklist(D, sym) {
+    const out = [];
+    if (D) ['d', 'w'].forEach(function (t) { Object.keys(LISTS).forEach(function (k) { if ((D[t][k] || []).some(function (r) { return r.sym === sym; })) out.push([t, k]); }); });
+    return out;
+  }
+  function scanCard(r, L, D) {
+    const pr = L.dir > 0 ? r.up : r.dn, ck = inChecklist(D, r.sym);
+    return '<a class="sc-card ' + (L.dir > 0 ? 'bull' : 'bear') + '" href="#picks/chart/' + encodeURIComponent(r.sym) + '">' +
+      '<div class="sc-top"><b>' + esc(r.sym) + '</b><span class="' + cls(r.d1) + ' small">' + pct(r.d1) + '</span></div>' +
+      '<div class="small muted sc-name">' + esc(r.name) + ' · ₹' + PR.px(r.c) + '</div>' +
+      '<div class="sc-pri" title="Priority ' + pr + ' of 100"><i style="width:' + pr + '%"></i><span>Priority ' + pr + '</span></div>' +
+      '<div class="small">' + esc(L.m(r)) + '</div>' + chips(r) +
+      (ck.length ? '<div class="small sc-also">✅ Also a checklist pick</div>' : '') + '</a>';
+  }
+  function scanView(el, S, D, sec) {
+    const P = prefs(), tier = P.tier != null ? String(P.tier) : '2', X = SECTIONS[sec];
+    const open = {};
+    function draw() {
+      const rows = S.rows.filter(function (r) { return r.tier <= +tier; });
+      let h = topBar(sec) + '<h1>' + X.icon + ' ' + X.name + '</h1><p class="muted pintro">' + X.intro + '</p>' +
+        '<div class="fw-head"><div><b>Data as of ' + fmtDate(S.asOf) + ' close</b><span class="muted"> · ' + S.rows.length.toLocaleString('en-IN') + ' liquid NSE stocks scanned</span></div>' +
+        (X.weekNote && !S.weekDone ? '<div class="small">This week\'s candle is still forming: weekly signals are final after Friday\'s close.</div>' : '') + '</div>' + staleNote(S.asOf) +
+        '<div class="pbar">' + seg('tier', TIERS, tier) + '</div>' +
+        '<nav class="sc-jump">' + X.lists.map(function (L) { const n = rows.filter(L.f).length; return '<a href="#" data-jump="' + L.id + '">' + esc(L.name) + ' <b>' + n + '</b></a>'; }).join('') + '</nav>';
+      X.lists.forEach(function (L) {
+        const key = L.dir > 0 ? up : dn;
+        const xs = rows.filter(L.f).sort(function (a, b) { return key(b) - key(a) || b.volx - a.volx; });
+        const n = open[L.id] ? xs.length : 8;
+        h += '<section class="sc-list" id="sl-' + L.id + '"><h2>' + (L.dir > 0 ? '▲ ' : '▼ ') + esc(L.name) + ' <span class="muted small">(' + xs.length + ')</span></h2>';
+        h += xs.length ? '<div class="sc-grid">' + xs.slice(0, n).map(function (r) { return scanCard(r, L, D); }).join('') + '</div>' +
+          (xs.length > n ? '<button class="btn ghost" data-more="' + L.id + '">Show all ' + xs.length + '</button>' : '') : '<p class="empty">None today.</p>';
+        h += '</section>';
+      });
+      h += '<details class="sc-how"><summary>How "priority" is worked out</summary><p class="small">Each list is sorted by how many signs of strength (▲ lists) or weakness (▼ lists) line up, out of 100:</p><ul class="small">' +
+        '<li>Weekly trend agrees: 20</li><li>Daily trend agrees (20 vs 50-day average): 15</li><li>Within 5% of the 52-week high (▼: of the low): 15</li><li>Beating the Nifty over 3 months (▼: lagging): up to 15</li>' +
+        '<li>Volume 1.5× the 20-day average or more: 10</li><li>RSI 55 to 75 (▼: 25 to 45), strong but not stretched: 10</li><li>Tight last 15 days (range under 8%): 10</li><li>Closed in the top 30% of the day\'s range (▼: bottom 30%): 5</li></ul>' +
+        '<p class="small">It is a way to sort, not a forecast. All-time highs use Yahoo prices adjusted for splits and bonuses, back to the 1990s where Yahoo has them.</p></details>' + disclaimer();
+      el.innerHTML = h;
+      MP.ui.$$('.seg[data-k=tier] button', el).forEach(function (b) { b.onclick = function () { setPref('tier', +b.dataset.v); scanView(el, S, D, sec); }; });
+      MP.ui.$$('[data-more]', el).forEach(function (b) { b.onclick = function () { open[b.dataset.more] = 1; const y = window.scrollY; draw(); window.scrollTo(0, y); }; });
+      MP.ui.$$('[data-jump]', el).forEach(function (a) { a.onclick = function (e) { e.preventDefault(); const t = MP.ui.$('#sl-' + a.dataset.jump, el); if (t) t.scrollIntoView({ behavior: 'smooth' }); }; });
+      wireSearch(el);
+    }
+    draw();
+  }
+  /* Facts box on a stock's chart page */
+  function factsHtml(r) {
+    if (!r) return '';
+    const row = function (k, v) { return '<div><span>' + k + '</span><b>' + v + '</b></div>'; };
+    return chips(r) + '<div class="sc-facts">' +
+      (r.ath != null ? row('All-time high', '₹' + PR.px(r.ath) + ' <small>' + fmtDate(r.athD) + ' · ' + (r.pAth >= 0 ? 'at it' : Math.abs(r.pAth).toFixed(1) + '% below') + '</small>') : '') +
+      row('52-week range', '₹' + PR.px(r.lo52) + ' to ₹' + PR.px(r.hi52) + ' <small>' + Math.abs(r.pHi52).toFixed(1) + '% below the high</small>') +
+      row('Weekly trend', r.wTr > 0 ? '<span class="up">Up</span>' : r.wTr < 0 ? '<span class="dn">Down</span>' : 'Mixed') +
+      row('Daily trend', r.tr > 0 ? '<span class="up">Up</span>' : r.tr < 0 ? '<span class="dn">Down</span>' : 'Mixed') +
+      row('RSI daily / weekly', Math.round(r.rsi) + ' / ' + Math.round(r.wRsi)) +
+      row('3 months vs Nifty', r.rs3 == null ? '–' : '<span class="' + cls(r.rs3) + '">' + (r.rs3 > 0 ? '+' : '') + r.rs3.toFixed(1) + ' points</span> <small>(stock ' + pct(r.r3, 1) + ')</small>') +
+      row('Priority up / down', r.up + ' / ' + r.dn) + '</div>';
   }
 
   /* ---------------- #market ---------------- */
