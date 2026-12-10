@@ -1,0 +1,36 @@
+/* Indicator settings Lab (lab.html). Uses the colour variables from style.css. */
+.lab h2 { margin-top:28px; }
+.lab .small { font-size:13.5px; }
+.tblw { overflow-x:auto; -webkit-overflow-scrolling:touch; margin:8px 0; }
+.ltbl { border-collapse:collapse; font-size:14px; background:var(--card); }
+.ltbl th, .ltbl td { border:1px solid var(--line); padding:5px 8px; text-align:left; vertical-align:top; white-space:nowrap; }
+.ltbl tr:first-child th { background:var(--soft); }
+.ltbl .sep { border-left:3px solid var(--line2); }
+.ltbl tr.first { background:rgba(37,99,235,.07); } .ltbl tr.std th { font-weight:600; color:var(--ink2); } .ltbl tr.bh th { color:var(--muted); }
+.ltbl.sym td a { color:inherit; display:block; } .ltbl.sym td a:hover { text-decoration:none; } .ltbl.sym td small { color:var(--muted); }
+.lchip { display:inline-block; padding:1px 9px; border-radius:99px; font-size:12.5px; font-weight:700; background:var(--soft); color:var(--ink2); white-space:nowrap; }
+.lchip.ok { background:#dcfce7; color:#14532d; } .lchip.warn { background:#fef3c7; color:#78350f; } .lchip.bad { background:#ffe4e6; color:#881337; }
+html[data-theme=dark] .lchip.ok { background:#14341f; color:#bbf7d0; } html[data-theme=dark] .lchip.warn { background:#3a2a0b; color:#fde68a; } html[data-theme=dark] .lchip.bad { background:#3f1220; color:#fecdd3; }
+.lseg { display:inline-flex; gap:4px; background:var(--soft); padding:3px; border-radius:10px; margin:6px 0 4px; }
+.lseg button, .lseg a { font:inherit; font-size:14px; border:0; background:none; padding:6px 14px; border-radius:8px; color:var(--ink); cursor:pointer; min-height:36px; display:inline-flex; align-items:center; }
+.lseg .on { background:var(--card); font-weight:700; box-shadow:0 1px 3px rgba(0,0,0,.12); } .lseg a:hover { text-decoration:none; }
+.ftabs { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin:14px 0; }
+.ftabs a { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px 10px; color:var(--ink); font-size:14px; font-weight:600; line-height:1.5; }
+.ftabs a:hover { text-decoration:none; border-color:var(--accent); } .ftabs a.on { border:2px solid var(--accent); }
+@media (max-width:640px) { .ftabs { grid-template-columns:repeat(2, 1fr); } }
+.vcard { background:var(--card); border:1px solid var(--line); border-left:5px solid var(--line2); border-radius:10px; padding:12px 16px; }
+.vcard.ok { border-left-color:var(--green); } .vcard.warn { border-left-color:var(--amber); } .vcard.bad { border-left-color:var(--red); }
+.vcard .big { font-size:19px; } .vcard p { margin:6px 0; }
+.checks { list-style:none; padding:0; margin:6px 0; font-size:14.5px; } .checks li.y { color:var(--green); } .checks li.n { color:var(--red); }
+.checks li { color:var(--ink); } .checks li.y::first-letter, .checks li.n::first-letter { font-weight:700; }
+.heat { border-collapse:collapse; font-size:12px; }
+.heat th { padding:2px 5px; font-weight:600; color:var(--muted); text-align:center; } .heat th.ax { text-align:left; white-space:nowrap; }
+.heat td.hx { width:30px; height:26px; min-width:30px; text-align:center; border:1px solid var(--line); font-size:12px; color:var(--ink); }
+.heat td.hx.dark { color:#fff; } .heat td.hx.few { background:repeating-linear-gradient(45deg, var(--soft), var(--soft) 3px, var(--card) 3px, var(--card) 6px); }
+.heat td.hx.pick { outline:2px solid var(--ink); outline-offset:-2px; } .heat td.na { border:0; }
+.heats { display:flex; flex-wrap:wrap; gap:16px; }
+.sw { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-1px; margin-left:6px; } .sw.pos { background:rgba(37,99,235,.7); } .sw.neg { background:rgba(234,88,12,.7); }
+.lgrid { display:grid; grid-template-columns:auto 1fr; gap:16px; align-items:start; }
+@media (max-width:900px) { .lgrid { grid-template-columns:1fr; } }
+#main { min-width:0; }
+.lgrid > div { min-width:0; }

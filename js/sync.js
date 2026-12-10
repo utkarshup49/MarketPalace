@@ -172,6 +172,21 @@ window.MP = window.MP || {};
   }
   let auth, db, user = null, timer = null, unsub = null;
   let state = 'off'; /* off | loading | syncing | synced | offline | error */
+  let lastError = '', retryTimer = null, retryDelay = 0;
+  /* Plain-words reason for a failed sync, shown in the account menu. */
+  function why(e) {
+    const c = (e && e.code) || '';
+    if (c === 'permission-denied') return 'The database refused access (permission-denied). The Firestore rules in firestore.rules need to be published in the Firebase console.';
+    if (c === 'too-big') return 'Your saved data is too large to sync (' + (e.size / 1000 | 0) + ' KB).';
+    if (c === 'unavailable' || c === 'deadline-exceeded') return 'Could not reach the database (' + c + ').';
+    if (c === 'failed-precondition') return 'Firestore is not set up for this project (failed-precondition).';
+    return (c ? c + ': ' : '') + ((e && e.message) || String(e)).slice(0, 160);
+  }
+  function retryLater() {
+    clearTimeout(retryTimer);
+    retryDelay = Math.min(retryDelay ? retryDelay * 2 : 15000, 300000);
+    retryTimer = setTimeout(function () { if (user) push(); }, retryDelay);
+  }
 
   function loadScript(src) {
     return new Promise(function (ok, fail) {
@@ -193,15 +208,20 @@ window.MP = window.MP || {};
       return tx.get(ref).then(function (snap) {
         const cloud = snap.exists && snap.data().data ? JSON.parse(snap.data().data) : {};
         merged = merge(local(), cloud);
+        const body = JSON.stringify(merged);
+        if (body.length >= 900000) { const big = new Error('too big'); big.code = 'too-big'; big.size = body.length; throw big; }
         if (!same(merged, cloud)) tx.set(ref, { data: JSON.stringify(merged), updated: firebase.firestore.FieldValue.serverTimestamp() });
       });
     }).then(function () {
       setDirty(false);
       apply(merge(local(), merged));
+      lastError = ''; retryDelay = 0; clearTimeout(retryTimer);
       setState('synced');
     }).catch(function (e) {
       console.warn('Sync failed', e);
+      lastError = why(e);
       setState(navigator.onLine ? 'error' : 'offline');
+      if (e && e.code !== 'permission-denied' && e.code !== 'too-big') retryLater();
     });
   }
   function schedule() { setDirty(true); if (user) { clearTimeout(timer); timer = setTimeout(push, 1500); } }
@@ -215,24 +235,30 @@ window.MP = window.MP || {};
       apply(merged);
       /* This device has something the cloud lacks: send it. */
       if (!same(merged, cloud)) schedule();
-    }, function (e) { console.warn('Sync listener', e); });
+    }, function (e) { console.warn('Sync listener', e); lastError = why(e); setState('error'); });
   }
 
   /* ---------- header button ---------- */
-  const LABEL = { loading: 'Loading…', syncing: 'Syncing…', synced: 'Synced', offline: 'Offline, will sync later', error: 'Sync failed, will retry' };
-  function setState(s) { state = s; draw(); }
+  const LABEL = { loading: 'Loading…', syncing: 'Syncing…', synced: 'Synced', offline: 'Offline, will sync later', error: 'Not synced: sync failed' };
+  function setState(s) {
+    const el = document.getElementById('acct'), m = el && el.querySelector('.acct-menu');
+    const open = m && !m.hidden;
+    state = s; draw();
+    if (open) { const n = el.querySelector('.acct-menu'); if (n) n.hidden = false; }
+  }
   function draw() {
     const el = document.getElementById('acct');
     if (!el) return;
     if (!user) {
-      el.innerHTML = '<button class="signin" data-in>' + (state === 'loading' ? 'Loading…' : 'Sign in to sync') + '</button>';
+      el.innerHTML = '<button class="signin" data-in>' + (state === 'loading' ? 'Loading…' : 'Sign in<span class="long"> to sync</span>') + '</button>';
       return;
     }
     const name = user.displayName || user.email || 'You';
     const pic = user.photoURL ? '<img src="' + user.photoURL + '" alt="" referrerpolicy="no-referrer">' : '<b>' + name.charAt(0).toUpperCase() + '</b>';
     el.innerHTML = '<button class="me" data-menu aria-label="Account" title="' + name.replace(/"/g, '&quot;') + '">' + pic +
       '<i class="dot ' + state + '"></i></button>' +
-      '<div class="acct-menu" hidden><p><b>' + name.replace(/</g, '&lt;') + '</b><br><span>' + (LABEL[state] || '') + '</span></p>' +
+      '<div class="acct-menu" hidden><p><b>' + name.replace(/</g, '&lt;') + '</b><br><span class="st ' + state + '">' + (LABEL[state] || '') + '</span></p>' +
+      (state === 'error' && lastError ? '<p class="err">' + lastError.replace(/</g, '&lt;') + '</p>' : '') +
       '<p class="small">Your progress is saved to your Google account and shows up on every device you sign in on.</p>' +
       '<button data-sync>Sync now</button> <button data-out>Sign out</button></div>';
   }

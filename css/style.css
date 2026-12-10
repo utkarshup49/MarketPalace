@@ -268,7 +268,43 @@ html[data-theme=dark] .okbox { background:#14341f; color:#bbf7d0; } html[data-th
 .acct .dot { position:absolute; right:-1px; bottom:-1px; width:10px; height:10px; border-radius:50%; border:2px solid #0f172a; background:#94a3b8; }
 .acct .dot.synced { background:#22c55e; } .acct .dot.syncing, .acct .dot.loading { background:#facc15; }
 .acct .dot.offline { background:#94a3b8; } .acct .dot.error { background:#ef4444; }
-.acct-menu { position:absolute; right:0; top:40px; width:240px; background:#fff; color:#0f172a; border-radius:12px; box-shadow:0 10px 30px rgba(0,0,0,.25); padding:12px 14px; z-index:20; font-size:14px; }
-.acct-menu p { margin:0 0 8px; } .acct-menu span { color:#64748b; font-size:13px; } .acct-menu .small { font-size:12.5px; color:#475569; }
-.acct-menu button { border:1px solid #cbd5e1; background:#f8fafc; border-radius:8px; padding:5px 10px; cursor:pointer; font-size:13px; }
+.acct-menu { position:absolute; right:0; top:40px; width:260px; max-width:calc(100vw - 20px); background:var(--card,#fff); color:var(--ink,#0f172a); border:1px solid var(--line,#e2e8f0); border-radius:12px; box-shadow:0 10px 30px rgba(0,0,0,.35); padding:12px 14px; z-index:50; font-size:14px; text-align:left; }
+.acct-menu p { margin:0 0 8px; color:var(--ink,#0f172a); } .acct-menu b { color:var(--ink,#0f172a); }
+.acct-menu span { color:var(--muted,#64748b); font-size:13px; } .acct-menu .small { font-size:12.5px; color:var(--ink2,#475569); }
+.acct-menu .st.synced { color:var(--green,#16a34a); } .acct-menu .st.error { color:var(--red,#dc2626); font-weight:600; }
+.acct-menu .err { font-size:12.5px; color:var(--ink2,#475569); background:var(--soft,#f1f5f9); border-left:3px solid var(--red,#dc2626); border-radius:6px; padding:6px 8px; overflow-wrap:anywhere; }
+.acct-menu button { border:1px solid var(--line2,#cbd5e1); background:var(--soft,#f8fafc); color:var(--ink,#0f172a); border-radius:8px; padding:6px 12px; cursor:pointer; font-size:13px; font-weight:600; }
+.acct-menu button:hover { border-color:var(--accent,#2563eb); }
 @media (max-width:640px) { .acct .signin { padding:4px 9px; font-size:12px; } }
+
+/* ---- phone layout guard (2026-12-10) ----
+   The header must never be wider than the screen: an overflowing header made
+   the whole page wider than the phone, so it could be dragged sideways and
+   zoomed out. Items shrink in steps; body clips any stray overflow (clip,
+   not hidden, so sticky headers keep working). */
+html, body { overflow-x:clip; max-width:100%; }
+body { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+img, svg, canvas, video { max-width:100%; }
+.top { min-width:0; }
+.top > * { min-width:0; }
+.acct { flex:none; }
+.acct .me { width:30px; height:30px; } .acct .me img { width:30px; height:30px; }
+pre, table { max-width:100%; }
+@media (max-width:480px) {
+  .top { gap:6px; padding:0 8px; }
+  #menu { font-size:20px; padding:0 2px; }
+  .spaces { padding:2px; } .spaces a { padding:4px 8px; font-size:12.5px; }
+  .xp .hs { display:none; }
+  .themebtn { width:30px; height:30px; font-size:14px; }
+  .acct .signin { padding:4px 8px; font-size:12px; }
+  .acct .signin .long { display:none; }
+}
+@media (max-width:360px) {
+  .spaces a { padding:4px 6px; font-size:12px; }
+  .xp { padding:3px; }
+}
+/* Phones: no page pinch-zoom or double-tap zoom (charts with their own
+   pan/zoom set touch-action:none and still get every gesture). Inputs at
+   16px so iPhone does not zoom in when a field is tapped. */
+html { touch-action:pan-x pan-y; }
+@media (max-width:860px) { input, select, textarea { font-size:16px !important; } }
