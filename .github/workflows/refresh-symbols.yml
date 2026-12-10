@@ -1,0 +1,45 @@
+# Refreshes the stock lists that the paper-trading order screen searches (data/symbols/).
+# Weekly on Sunday, and by hand ("Run workflow" in the Actions tab).
+name: Refresh symbol lists
+
+on:
+  schedule:
+    - cron: "30 2 * * 0"   # Sunday 08:00 IST
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: refresh-symbols
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download NSE and US symbol lists
+        run: python scripts/build_symbols.py
+      - name: Commit if anything changed
+        id: commit
+        run: |
+          git add data/symbols
+          if git diff --cached --quiet; then echo "No change."; echo "changed=0" >> "$GITHUB_OUTPUT"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Refresh symbol lists"
+          git pull --rebase --quiet origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+          echo "changed=1" >> "$GITHUB_OUTPUT"
+      - name: Ask GitHub Pages to rebuild
+        if: steps.commit.outputs.changed == '1'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" --silent
