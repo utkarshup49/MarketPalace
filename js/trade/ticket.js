@@ -14,7 +14,7 @@
     if (!a) { main.innerHTML = '<div class="tp"><p>Account not found. <a href="#">Back</a></p></div>'; return; }
     const kind = a.kind, markets = R.KINDS[kind].markets;
     const T = { market: markets[0], inst: null, side: 1, prod: null, lev: 10, ot: 'MKT', lots: 1, qty: null, px: null, trg: null, stop: null, tgt: null,
-      autoStop: true, autoTgt: true, strat: '', why: '', mpct: null, quote: null, pxTouched: false, nfo: { und: 'NIFTY', stock: '', type: 'CE', expiry: '', strike: '', lot: '' }, mcx: { sym: 'GOLDM', expiry: '' } };
+      autoStop: true, autoTgt: true, riskPct: (MP.store.get('ptradeRisk', 1) || 1), amt: null, strat: '', why: '', mpct: null, quote: null, pxTouched: false, nfo: { und: 'NIFTY', stock: '', type: 'CE', expiry: '', strike: '', lot: '' }, mcx: { sym: 'GOLDM', expiry: '' } };
     let exitPos = null;
     if (pkArg) {
       const s0 = D.state(id), p = s0.pos[pkArg];
@@ -42,10 +42,11 @@
       const m = T.market;
       let h = '<h3>Instrument</h3>';
       if (m === 'NSE' || m === 'US' || m === 'CRYPTO' || m === 'PERP') {
-        const ph = m === 'NSE' ? 'Search NSE stock, e.g. RELIANCE, HDFC BANK' : m === 'US' ? 'Search, e.g. AAPL, Tesla, SPY' : 'e.g. BTC, ETH, SOL';
-        h += '<label class="f">Symbol<input id="t-q" autocomplete="off" placeholder="' + ph + '" value="' + esc(T.inst ? T.inst.sym : '') + '"></label><div id="t-res"></div>';
-        if (m === 'CRYPTO' || m === 'PERP') h += '<div class="seg" style="margin-top:8px">' + ['BTC', 'ETH', 'SOL', 'BNB', 'XRP', 'DOGE'].map(function (c) { return '<button data-pick="' + c + 'USDT">' + c + '</button>'; }).join('') + '</div>';
-        if (T.inst) h += '<p style="margin:8px 0 0">Selected: <b>' + esc(R.label(T.inst)) + '</b>' + (T.inst.name ? ' <span class="mut">' + esc(T.inst.name) + '</span>' : '') + '</p>';
+        const ph = m === 'NSE' ? 'Search, e.g. REL, hdfc bank, infosys' : m === 'US' ? 'Search, e.g. AAPL, tesla, SPY' : 'Search, e.g. BTC, ETH, SOL';
+        h += '<div class="srch"><input id="t-q" type="search" role="combobox" aria-expanded="false" aria-controls="t-res" aria-label="Search symbol or company" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search" placeholder="' + ph + '" value="' + esc(T.inst ? T.inst.sym : '') + '"><div id="t-res" role="listbox"></div></div>';
+        const rec = recent(m), quick = m === 'CRYPTO' || m === 'PERP' ? ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'DOGEUSDT'] : m === 'NSE' ? ['RELIANCE', 'HDFCBANK', 'TCS', 'INFY', 'ICICIBANK', 'SBIN'] : ['AAPL', 'NVDA', 'TSLA', 'MSFT', 'SPY', 'QQQ'];
+        const chips = rec.concat(quick.filter(function (x) { return rec.indexOf(x) < 0; })).slice(0, 8);
+        h += '<div class="chips"><span class="mut">' + (rec.length ? 'Recent and popular' : 'Popular') + ':</span>' + chips.map(function (c) { return '<button data-pick="' + esc(c) + '"' + (T.inst && T.inst.sym === c ? ' class="on"' : '') + '>' + esc(c.replace(/USDT$/, '')) + '</button>'; }).join('') + '</div>';
       } else if (m === 'NFO') {
         const n = T.nfo, isIdx = !!R.INDEX[n.und];
         const exps = R.expiries(isIdx ? n.und : 'STOCK', n.type);
@@ -109,10 +110,53 @@
     }
     function drawQuote() {
       const q = T.quote; if (!q) return;
-      const delay = q.delayed ? 'delayed' : 'live';
-      $('#t-quote', main).innerHTML = '<div class="quote"><span>' + U.esc(R.label(T.inst)) + '</span><b class="num">' + U.px(q.price) + '</b>' +
-        (q.mark ? '<span class="num">mark ' + U.px(q.mark) + ' · funding ' + (q.funding * 100).toFixed(4) + '% / 8h</span>' : '') +
-        '<span class="src">' + U.esc(q.src) + ', ' + delay + ', price time ' + U.when(q.ts) + ' (' + U.ago(q.ts) + ')</span><button class="tbtn sm" data-rq>Refresh</button></div>';
+      const i = T.inst, st = F.status(i.m), ch = q.prev ? q.price - q.prev : null;
+      const name = i.name || q.name || (MP.tr.search && MP.tr.search.nameOf(i.m, i.sym)) || '';
+      let h = '<div class="qcard"><div class="qtop"><div><b class="qsym">' + U.esc(R.label(i)) + '</b> <span class="pill2">' + U.esc(R.MARKETS[i.m]) + '</span>' +
+        (name ? '<div class="mut qname">' + U.esc(name) + '</div>' : '') + '</div>' +
+        '<span class="mstat ' + (st.open ? 'open' : '') + '">' + U.esc(st.text) + '</span></div>';
+      h += '<div class="qmid"><div><b class="qpx num">' + U.px(q.price) + '</b>' +
+        (ch != null ? ' <span class="num ' + (ch >= 0 ? 'up' : 'dn') + '">' + (ch >= 0 ? '+' : '') + U.px(ch) + ' (' + (ch >= 0 ? '+' : '') + (ch / q.prev * 100).toFixed(2) + '%)</span>' : '') +
+        '<div class="src">' + (q.delayed ? 'Delayed' : 'Live') + ' · ' + U.esc(q.src) + ' · price time ' + U.when(q.ts) + ' (' + U.ago(q.ts) + ')</div></div><div id="q-spark" class="qspark"></div></div>';
+      const rows = [];
+      if (q.low != null && q.high != null) rows.push(range((q.rangeLabel || 'Day') + ' range', q.low, q.high, q.price));
+      if (q.l52 != null && q.h52 != null) rows.push(range('52-week range', q.l52, q.h52, q.price));
+      const facts = [];
+      if (q.prev) facts.push([q.rangeLabel === '24h' ? 'Price 24h ago' : 'Prev. close', U.px(q.prev)]);
+      if (q.vol) facts.push([q.rangeLabel === '24h' ? '24h volume' : 'Volume', compact(q.vol) + (q.rangeLabel === '24h' ? ' USDT' : '')]);
+      if (q.mark) facts.push(['Mark price', U.px(q.mark)]);
+      if (q.funding != null && !isNaN(q.funding)) facts.push(['Funding / 8h', (q.funding * 100).toFixed(4) + '%' + (q.nextFunding ? ' · next ' + new Date(q.nextFunding).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '')]);
+      if (q.und) facts.push(['Underlying', U.px(q.und)]);
+      h += rows.join('') + (facts.length ? '<div class="qfacts">' + facts.map(function (f) { return '<div><span>' + f[0] + '</span><b class="num">' + f[1] + '</b></div>'; }).join('') + '</div>' : '');
+      h += '<div class="btnrow" style="margin:6px 0 0"><button class="tbtn sm" data-rq>Refresh price</button><button class="tbtn sm" data-usepx>Use this price</button></div></div>';
+      $('#t-quote', main).innerHTML = h;
+      const sp = q.spark && q.spark.length > 2 ? Promise.resolve(q.spark) : F.spark(i);
+      sp.then(function (pts) { const el = $('#q-spark', main); if (el && pts && pts.length > 2 && T.inst === i) el.innerHTML = sparkSvg(pts, q.prev); }).catch(function () {});
+    }
+    function range(label, lo, hi, v) {
+      const pct = hi > lo ? Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100)) : 50;
+      return '<div class="qrange"><span class="mut">' + label + '</span><div class="rbar"><span class="num">' + U.px(lo) + '</span><i><b style="left:' + pct.toFixed(1) + '%"></b></i><span class="num">' + U.px(hi) + '</span></div></div>';
+    }
+    function compact(v) {
+      if (kind === 'india') return v >= 1e7 ? (v / 1e7).toFixed(2) + ' Cr' : v >= 1e5 ? (v / 1e5).toFixed(2) + ' L' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'K' : String(Math.round(v));
+      return v >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : v >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'K' : String(Math.round(v));
+    }
+    function sparkSvg(pts, prev) {
+      const W = 160, H = 48, vs = pts.map(function (p) { return p[1]; });
+      let lo = Math.min.apply(null, vs), hi = Math.max.apply(null, vs);
+      if (prev) { lo = Math.min(lo, prev); hi = Math.max(hi, prev); }
+      if (hi === lo) { hi += 1; lo -= 1; }
+      const X = function (k) { return (k / (pts.length - 1) * (W - 2) + 1).toFixed(1); }, Y = function (v) { return (H - 2 - (v - lo) / (hi - lo) * (H - 4)).toFixed(1); };
+      const up = vs[vs.length - 1] >= (prev || vs[0]);
+      return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="Price over the ' + (pts.length > 300 ? 'day' : 'last 24 hours') + ', ' + (up ? 'up' : 'down') + '">' +
+        (prev ? '<line x1="0" x2="' + W + '" y1="' + Y(prev) + '" y2="' + Y(prev) + '" stroke="var(--line2)" stroke-dasharray="3 3"/>' : '') +
+        '<polyline fill="none" stroke="' + (up ? 'var(--green)' : 'var(--red)') + '" stroke-width="1.6" points="' + pts.map(function (p, k) { return X(k) + ',' + Y(p[1]); }).join(' ') + '"/></svg>';
+    }
+    /* recently traded symbols, per market (newest first) */
+    function recent(m) { return ((MP.store.get('ptradeRecent', {}) || {})[m] || []).slice(0, 6); }
+    function remember(inst) {
+      if (inst.m === 'NFO' || inst.m === 'MCX') return;
+      MP.store.update('ptradeRecent', {}, function (r) { r = r || {}; const l = (r[inst.m] || []).filter(function (x) { return x !== inst.sym; }); l.unshift(inst.sym); r[inst.m] = l.slice(0, 8); return r; });
     }
     /* ---- order form ---- */
     function drawOrder() {
@@ -131,13 +175,16 @@
       h += '<label class="f">Order type<select id="o-ot">' + [['MKT', 'Market'], ['LMT', 'Limit'], ['SLM', 'Stop (SL-M)'], ['SL', 'Stop-limit (SL)']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === T.ot ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>';
       if (T.ot === 'SL' || T.ot === 'SLM') h += '<label class="f">Trigger price<input id="o-trg" type="number" step="any" inputmode="decimal" value="' + (T.trg == null ? '' : T.trg) + '"></label>';
       if (T.ot !== 'SLM') h += '<label class="f">' + (T.ot === 'MKT' ? 'Fill price' : 'Limit price') + '<input id="o-px" type="number" step="any" inputmode="decimal" value="' + (T.px == null ? '' : T.px) + '"><small>' + (T.ot === 'MKT' ? 'Filled from the delayed price. Change it to the price you really got.' : 'Fills when real candles reach it') + '</small></label>';
-      if (T.ot === 'MKT') h += '<label class="f">When (if not now)<input id="o-when" type="datetime-local" value="' + (T.when ? localIso(T.when) : '') + '" max="' + localIso(Date.now()) + '"><small>For a trade you already took. Leave empty for now.</small></label>';
+      if (T.ot === 'MKT') h += '<label class="f">Date and time<input id="o-when" type="datetime-local" value="' + localIso(T.when || Date.now()) + '" max="' + localIso(Date.now() + 60000) + '"><small>' + (T.when ? 'Back-dated. <a href="#" data-now>Use now</a>' : 'Now. Change it only for a trade you took earlier.') + '</small></label>';
       if (fo && (!R.isOption(i) || T.side < 0)) h += '<label class="f">Margin % of contract value<input id="o-mpct" type="number" min="1" max="100" step="0.5" value="' + T.mpct + '"><small>Estimate of SPAN + exposure. Check your broker\'s margin calculator.</small></label>';
       h += '</div>';
       if (!exitPos) {
-        h += '<h3 style="margin-top:14px">Plan (this is what your stats are built on)</h3><div class="grid2">' +
-          '<label class="f">Stop loss<input id="o-stop" type="number" step="any" inputmode="decimal" value="' + (T.stop == null ? '' : T.stop) + '"><small>Needed to measure the trade in R</small></label>' +
-          '<label class="f">Target<input id="o-tgt" type="number" step="any" inputmode="decimal" value="' + (T.tgt == null ? '' : T.tgt) + '"></label>' +
+        h += '<div class="sizer"><span class="mut">Size it:</span><label>Risk <input id="o-riskp" type="number" min="0.1" max="10" step="0.1" value="' + T.riskPct + '">% of account</label><button class="tbtn sm" data-size="risk">By risk</button>' +
+          '<label>or amount <input id="o-amt" type="number" min="0" step="any" inputmode="decimal" placeholder="' + U.esc(R.KINDS[kind].sym) + '" value="' + (T.amt || '') + '"></label><button class="tbtn sm" data-size="amt">By amount</button><button class="tbtn sm" data-size="max">Max</button></div>' +
+          '<p class="mut" id="o-sizehint" style="font-size:12.5px;margin:4px 0 0"></p>';
+        h += '<h3 style="margin-top:14px">Plan <span class="mut" style="font-weight:400;font-size:13px">(all optional; a stop lets your stats measure the trade in R)</span></h3><div class="grid2">' +
+          '<label class="f">Stop loss<input id="o-stop" type="number" step="any" inputmode="decimal" value="' + (T.stop == null ? '' : T.stop) + '"><span class="pchips">' + [0.5, 1, 2, 3, 5].map(function (p) { return '<button type="button" data-stoppct="' + p + '">' + p + '%</button>'; }).join('') + '</span><small id="o-stopinfo"></small></label>' +
+          '<label class="f">Target<input id="o-tgt" type="number" step="any" inputmode="decimal" value="' + (T.tgt == null ? '' : T.tgt) + '"><span class="pchips">' + [1, 1.5, 2, 3].map(function (r) { return '<button type="button" data-tgtr="' + r + '">' + r + 'R</button>'; }).join('') + '</span><small id="o-tgtinfo"></small></label>' +
           '<label class="f">Strategy<input id="o-strat" list="o-strats" value="' + U.esc(T.strat) + '" placeholder="e.g. Breakout"><datalist id="o-strats">' + pastStrats.map(function (s) { return '<option value="' + U.esc(s) + '">'; }).join('') + '</datalist></label></div>' +
           '<label class="f" style="margin-top:10px">Why this trade?<textarea id="o-why" placeholder="Setup, confirmation, what would prove you wrong">' + U.esc(T.why) + '</textarea></label>' +
           '<div class="tags" style="margin-top:10px"><label><input type="checkbox" id="o-as"' + (T.autoStop ? ' checked' : '') + '> Place the stop-loss order</label><label><input type="checkbox" id="o-at"' + (T.autoTgt ? ' checked' : '') + '> Place the target order</label></div>' +
@@ -179,12 +226,28 @@
       const tp = timeProblem(o, T.ot === 'MKT' && T.when ? T.when : Date.now());
       if (pv.ok && tp) { pv.ok = false; pv.reason = tp; }
       const m = E.mark(s, U.quotes);
-      let h = '<div class="sum">';
-      h += kv('Order value', U.money(pv.value, kind));
+      sizeHint(o, s, m);
+      planInfo(o);
+      let h = '<div class="sum"><h3 style="margin:0 0 4px">Order summary</h3>';
+      h += kv('Order value', U.money(pv.value, kind) + (o.qty > 0 ? ' <small class="mut">' + U.qty(o.qty) + ' × ' + U.px(o.px) + '</small>' : ''));
       if (pv.reducing) h += kv('Closes', 'existing position' + (pv.cost ? ' and opens the rest' : ''));
-      if (pv.cost) h += kv(pv.margin ? 'Margin blocked' : 'Cost', U.money(pv.cost, kind));
-      h += kv('Charges (estimate)', U.money(pv.charges.total, kind) + (Object.keys(pv.charges.parts).length ? '<br><small class="mut">' + Object.keys(pv.charges.parts).map(function (k) { return k + ' ' + U.money(pv.charges.parts[k], kind, 2); }).join(' · ') + '</small>' : ''));
-      h += kv('Available now', U.money(pv.available, kind));
+      if (pv.cost) h += kv(pv.margin ? 'Margin needed' : 'Cost', U.money(pv.cost, kind) + (pv.margin && pv.value ? ' <small class="mut">' + (pv.value / pv.margin).toFixed(1) + 'x leverage</small>' : ''));
+      const chParts = Object.keys(pv.charges.parts);
+      h += '<details class="kvd"><summary class="kv"><span>Charges (estimate) ▸</span><b>' + U.money(pv.charges.total, kind) + '</b></summary>' +
+        (chParts.length ? chParts.map(function (k) { return '<div class="kv sub"><span>' + k + '</span><b>' + U.money(pv.charges.parts[k], kind, 2) + '</b></div>'; }).join('') : '<div class="kv sub"><span>No charges on this account</span><b></b></div>') + '</details>';
+      const total = (pv.cost || 0) + pv.charges.total;
+      if (!pv.reducing) h += kv('Total needed', '<b>' + U.money(total, kind) + '</b>');
+      h += kv('Available now → after', U.money(pv.available, kind) + ' → <span class="' + (pv.available - total < 0 ? 'dn' : '') + '">' + U.money(pv.available - total, kind) + '</span>');
+      if (!pv.reducing && o.qty > 0 && o.px > 0 && s.acct.charges !== false) {
+        const exitCh = R.charges(kind, o.inst, o.prod, -o.side, o.qty, o.px, {}).total;
+        const be = o.px + o.side * (pv.charges.total + exitCh) / o.qty;
+        h += kv('Break-even price', U.px(be) + ' <small class="mut">after charges both ways</small>');
+      }
+      if (R.isOption(o.inst) && !pv.reducing) h += o.side > 0 ? kv('Most you can lose', U.money(pv.value + pv.charges.total, kind) + ' <small class="mut">the premium</small>') : '<div class="alert">Option selling: the most you can lose is not limited. Keep a stop.</div>';
+      if (o.inst.m === 'PERP' && T.quote && T.quote.funding != null && !isNaN(T.quote.funding) && !pv.reducing) {
+        const f = -o.side * pv.value * T.quote.funding;
+        h += kv('Funding every 8h (now)', (f >= 0 ? '<span class="up">you receive ' : '<span class="dn">you pay ') + U.money(Math.abs(f), kind, 2) + '</span>');
+      }
       if (o.inst.m === 'PERP' && o.px > 0 && o.qty > 0 && !pv.reducing) {
         const spec = R.perpSpec(o.inst.sym);
         const wb = o.prod === 'ISO' ? o.qty * o.px / o.lev : m.available + o.qty * o.px / o.lev;
@@ -199,19 +262,53 @@
         else if (m.equity > 0 && risk / m.equity > 0.02) h += '<div class="alert">This risks more than 2% of the account. The usual rule is 1-2% per trade.</div>';
         if (T.tgt > 0 && !wrong) {
           const r = Math.abs(T.tgt - o.px) / Math.abs(o.px - T.stop);
-          h += kv('Reward : risk', '<b class="' + (r >= 1.5 ? 'up' : 'dn') + '">' + r.toFixed(2) + '</b>' + (r < 1.5 ? ' <small class="mut">below 1.5</small>' : ''));
+          const gain = Math.abs(T.tgt - o.px) * o.qty - pv.charges.total * 2;
+          h += kv('Profit at target (after charges)', '<b class="up">' + U.money(gain, kind) + '</b>');
+          h += kv('Reward : risk', '<b class="' + (r >= 1.5 ? 'up' : 'dn') + '">' + r.toFixed(2) + '</b>' + (r < 1.5 ? ' <small class="mut">below 1.5</small>' : '') + ' <small class="mut">win ' + Math.round(100 / (1 + r)) + '% of such trades to break even</small>');
         }
-      } else if (!exitPos) h += '<div class="alert info">No stop loss: this trade will count in hit ratio and P&amp;L, but not in R.</div>';
+      } else if (!exitPos) h += '<p class="mut" style="font-size:13px;margin:8px 0 0">No stop loss set. That is fine; the trade just won\'t be measured in R.</p>';
       if (!pv.ok) h += '<div class="alert bad">' + U.esc(pv.reason) + '</div>';
       h += '<div class="btnrow" style="margin-top:12px"><button class="tbtn ' + (T.side > 0 ? 'buy' : 'sell') + '" id="o-go"' + (pv.ok ? '' : ' disabled') + '>' + (T.side > 0 ? 'Buy' : 'Sell') + ' ' + U.qty(o.qty || 0) + ' ' + U.esc(R.label(o.inst)) + (T.ot === 'MKT' ? ' at ' + U.px(o.px) : '') + '</button></div></div>';
       box.innerHTML = h;
     }
+    /* entry price used for sizing and plan maths */
+    function entryPx() { const o = order(); return o && o.px > 0 ? o.px : T.quote ? T.quote.price : null; }
+    function lotsOrQty(q) {
+      const i = T.inst;
+      if (i.lot > 1) { T.lots = Math.max(0, Math.floor(q / i.lot + 1e-9)); return T.lots * i.lot; }
+      const frac = i.m === 'CRYPTO' || i.m === 'PERP' || i.m === 'US';
+      T.qty = frac ? Math.floor(q * 1e6) / 1e6 : Math.floor(q + 1e-9);
+      return T.qty;
+    }
+    function sizeHint(o, s, m) {
+      const el = $('#o-sizehint', main); if (!el) return;
+      const px = entryPx(); if (!px) { el.textContent = ''; return; }
+      const per = R.margin(o.inst, o.prod, 1, px, { lev: o.lev, marginPct: o.mpct });
+      const cls = R.posClass(o.inst, o.prod, o.side), unit = cls === 'paid' ? px : per;
+      const max = unit > 0 ? m.available / unit / 1.003 : 0;
+      const u = o.inst.lot > 1 ? Math.floor(max / o.inst.lot) + ' lots' : (o.inst.m === 'CRYPTO' || o.inst.m === 'PERP' ? (Math.floor(max * 1e4) / 1e4) : Math.floor(max)) + '';
+      el.textContent = 'You can afford up to ' + u + ' with ' + U.money(m.available, kind) + ' available.';
+    }
+    function planInfo(o) {
+      const px = entryPx(), si = $('#o-stopinfo', main), ti = $('#o-tgtinfo', main);
+      if (!si || !px) return;
+      si.textContent = T.stop > 0 ? ((T.stop / px - 1) * 100).toFixed(2) + '% from entry' : 'Optional';
+      ti.textContent = T.tgt > 0 ? ((T.tgt / px - 1) * 100 > 0 ? '+' : '') + ((T.tgt / px - 1) * 100).toFixed(2) + '% from entry' : 'Optional';
+    }
+    function setField(sel, v) { const el = $(sel, main); if (el) el.value = v == null ? '' : v; }
+    /* Indian exchanges trade in steps of 0.05; others: sensible decimals */
+    function roundPx(v) {
+      if (T.inst && (T.inst.m === 'NSE' || T.inst.m === 'NFO' || T.inst.m === 'MCX')) return Math.round(v * 20) / 20;
+      const d = v >= 100 ? 2 : v >= 1 ? 3 : 6; return Math.round(v * Math.pow(10, d)) / Math.pow(10, d);
+    }
     function kv(k, v) { return '<div class="kv"><span>' + k + '</span><b>' + v + '</b></div>'; }
 
     function setInst(inst) {
-      T.inst = inst; T.quote = null; T.pxTouched = false; T.px = null;
+      T.inst = inst; T.quote = null; T.pxTouched = false; T.px = null; T.stop = null; T.tgt = null;
       if (inst && T.qty == null && inst.lot <= 1) T.qty = inst.m === 'CRYPTO' || inst.m === 'PERP' ? null : 1;
       drawInst(); drawOrder(); loadQuote(); update();
+      const qf = $(inst && inst.lot > 1 ? '#o-lots' : '#o-qty', main);
+      if (qf && window.matchMedia('(min-width: 761px)').matches) qf.focus();
     }
 
     /* ---- submit ---- */
@@ -219,6 +316,7 @@
       const o = order(), s = D.state(id), pv = E.preview(s, o, U.quotes);
       const now = T.ot === 'MKT' && T.when ? T.when : Date.now();
       const tp = timeProblem(o, now);
+      if (!(o.qty > 0)) { U.toast('Enter a quantity.'); return; }
       if (!pv.ok || tp) { U.toast(pv.ok ? tp : pv.reason); return; }
       if (T.ot === 'LMT' && !(T.px > 0)) { U.toast('Enter a limit price.'); return; }
       if ((T.ot === 'SL' || T.ot === 'SLM') && !(T.trg > 0)) { U.toast('Enter a trigger price.'); return; }
@@ -238,6 +336,7 @@
         if (T.autoTgt && T.tgt > 0) evs.push(Object.assign({ id: D.uid('e'), oid: D.uid('o'), ot: 'LMT', px: T.tgt }, base));
       }
       D.add(evs);
+      remember(o.inst);
       U.toast(o.ot === 'MKT' ? 'Order filled at ' + U.px(o.px) : 'Order placed. It fills when real prices reach it.');
       location.hash = 'a/' + id + '/' + (o.ot === 'MKT' ? 'positions' : 'orders');
     }
@@ -253,13 +352,20 @@
           if (!v.trim()) { res.innerHTML = ''; return; }
           const typed = v.trim().toUpperCase().replace(/\s+/g, '');
           const manual = T.market === 'CRYPTO' || T.market === 'PERP' ? (/USDT$/.test(typed) ? typed : typed + 'USDT') : typed;
-          F.search(T.market, v).then(function (list) {
-            res.innerHTML = '<div class="results">' + list.map(function (x) { return '<button data-pick="' + U.esc(x.sym) + '" data-name="' + U.esc(x.name) + '"><b>' + U.esc(x.sym) + '</b> <small>' + U.esc(x.name) + '</small></button>'; }).join('') +
-              (list.some(function (x) { return x.sym === manual; }) ? '' : '<button data-pick="' + U.esc(manual) + '">Use <b>' + U.esc(manual) + '</b> as typed</button>') + '</div>';
-          }, function (err) {
-            res.innerHTML = '<div class="results"><button data-pick="' + U.esc(manual) + '">Use <b>' + U.esc(manual) + '</b></button></div><small class="mut">' + U.esc(err.message) + '</small>';
+          const asked = v;
+          const crypto = T.market === 'CRYPTO' || T.market === 'PERP';
+          MP.tr.search.find(T.market, v).then(function (list) {
+            if ($('#t-q', main).value !== asked) return;
+            const hl = function (str) { const q = asked.trim(); const k = str.toUpperCase().indexOf(q.toUpperCase()); return k < 0 || !q ? U.esc(str) : U.esc(str.slice(0, k)) + '<mark>' + U.esc(str.slice(k, k + q.length)) + '</mark>' + U.esc(str.slice(k + q.length)); };
+            const tag = T.market === 'NSE' ? 'NSE' : T.market === 'US' ? 'US' : T.market === 'PERP' ? 'PERP' : 'SPOT';
+            res.innerHTML = '<div class="results">' + list.map(function (x, k) {
+              return '<button role="option" data-pick="' + U.esc(x.sym) + '" data-name="' + U.esc(x.name) + '"' + (k === 0 ? ' class="hl"' : '') + '><span><b>' + hl(crypto ? x.sym.replace(/USDT$/, '/USDT') : x.sym) + '</b> <small>' + hl(x.name) + '</small></span>' +
+                '<span class="rtag">' + (x.tag ? '<i>' + U.esc(x.tag) + '</i>' : '') + tag + '</span></button>';
+            }).join('') +
+              (list.some(function (x) { return x.sym === manual; }) ? '' : '<button role="option" data-pick="' + U.esc(manual) + '"' + (list.length ? '' : ' class="hl"') + '><span>Use <b>' + U.esc(manual) + '</b> as typed</span></button>') + '</div>';
+            $('#t-q', main).setAttribute('aria-expanded', 'true');
           });
-        }, 300);
+        }, 120);
         return;
       }
       if (t.id === 'n-stock') { T.nfo.stock = v; T.nfo.lot = ''; tryNfo(); return; }
@@ -275,10 +381,24 @@
       if (t.id === 'o-tgt') T.tgt = isNaN(num) ? null : num;
       if (t.id === 'o-strat') T.strat = v;
       if (t.id === 'o-why') { T.why = v; return; }
-      if (t.id === 'o-when') { const ms = v ? new Date(v).getTime() : null; T.when = ms && isFinite(ms) ? ms : null; }
+      if (t.id === 'o-when') { const ms = v ? new Date(v).getTime() : null; T.when = ms && isFinite(ms) && Math.abs(ms - Date.now()) > 120000 ? ms : null; }
+      if (t.id === 'o-riskp') { T.riskPct = num > 0 ? num : 1; MP.store.set('ptradeRisk', T.riskPct); return; }
+      if (t.id === 'o-amt') { T.amt = num > 0 ? num : null; return; }
       if (t.id === 'o-as') T.autoStop = t.checked;
       if (t.id === 'o-at') T.autoTgt = t.checked;
       update();
+    };
+    main.onkeydown = function (e) {
+      if (e.target.id !== 't-q') return;
+      const opts = U.$$('#t-res [data-pick]', main); if (!opts.length) return;
+      let k = opts.findIndex(function (b) { return b.classList.contains('hl'); });
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        k = (k + (e.key === 'ArrowDown' ? 1 : -1) + opts.length) % opts.length;
+        opts.forEach(function (b, j) { b.classList.toggle('hl', j === k); });
+        opts[k].scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'Enter') { e.preventDefault(); (opts[k] || opts[0]).click(); }
+      else if (e.key === 'Escape') { $('#t-res', main).innerHTML = ''; }
     };
     let nfoTimer = null;
     function tryNfo() {
@@ -313,20 +433,50 @@
     main.onclick = function (e) {
       const t = e.target;
       const mk = t.closest('[data-mk]');
-      if (mk && !exitPos) { T.market = mk.dataset.mk; T.prod = R.PRODUCTS[T.market][0][0]; T.inst = null; T.qty = null; T.lots = 1; T.mpct = null; drawMarket(); drawInst(); drawOrder(); $('#t-quote', main).innerHTML = ''; update(); if (T.market === 'NFO') tryNfo(); return; }
+      if (mk && !exitPos) { if (MP.tr.search) MP.tr.search.load(mk.dataset.mk); T.market = mk.dataset.mk; T.prod = R.PRODUCTS[T.market][0][0]; T.inst = null; T.qty = null; T.lots = 1; T.mpct = null; drawMarket(); drawInst(); drawOrder(); $('#t-quote', main).innerHTML = ''; update(); if (T.market === 'NFO') tryNfo(); return; }
       const pk = t.closest('[data-pick]');
       if (pk) {
         const sym = pk.dataset.pick;
+        const res = $('#t-res', main); if (res) res.innerHTML = '';
         setInst({ m: T.market, sym: sym, type: T.market === 'PERP' ? 'PERP' : T.market === 'CRYPTO' ? 'SPOT' : 'EQ', lot: 1, name: pk.dataset.name || '' });
         return;
       }
       const nt = t.closest('[data-ntype]'); if (nt) { T.nfo.type = nt.dataset.ntype; drawInst(); tryNfo(); return; }
       const sk = t.closest('[data-strike]'); if (sk) { T.nfo.strike = sk.dataset.strike; const el = $('#n-strike', main); if (el) el.value = sk.dataset.strike; tryNfo(); return; }
       const sd = t.closest('[data-side]'); if (sd && !exitPos) { T.side = +sd.dataset.side; drawOrder(); update(); return; }
-      if (t.closest('[data-rq]')) { F.clear(); loadQuote(); return; }
+      if (t.closest('[data-rq]')) { F.clear(); T.pxTouched = false; loadQuote(); return; }
+      if (t.closest('[data-usepx]') && T.quote) { T.px = T.quote.price; T.pxTouched = false; setField('#o-px', T.px); update(); return; }
+      if (t.closest('[data-now]')) { e.preventDefault(); T.when = null; drawOrder(); update(); return; }
+      const sp = t.closest('[data-stoppct]');
+      if (sp) { const px = entryPx(); if (!px) return; T.stop = roundPx(px * (1 - T.side * +sp.dataset.stoppct / 100)); setField('#o-stop', T.stop); update(); return; }
+      const tr = t.closest('[data-tgtr]');
+      if (tr) {
+        const px = entryPx(); if (!px) return;
+        if (!(T.stop > 0)) { U.toast('Set a stop first: targets in R are multiples of the stop distance.'); return; }
+        T.tgt = roundPx(px + T.side * Math.abs(px - T.stop) * +tr.dataset.tgtr); setField('#o-tgt', T.tgt); update(); return;
+      }
+      const sz = t.closest('[data-size]');
+      if (sz) {
+        const o = order(), px = entryPx(); if (!o || !px) { U.toast('Wait for a price, or type one.'); return; }
+        const st = D.state(id), m = E.mark(st, U.quotes);
+        const per = R.posClass(o.inst, o.prod, o.side) === 'paid' ? px : R.margin(o.inst, o.prod, 1, px, { lev: o.lev, marginPct: o.mpct });
+        let q;
+        if (sz.dataset.size === 'risk') {
+          if (!(T.stop > 0) || T.stop === px) { U.toast('Set a stop loss first: risk sizing needs it.'); return; }
+          q = m.equity * T.riskPct / 100 / Math.abs(px - T.stop);
+          q = Math.min(q, m.available / per / 1.003);
+        } else if (sz.dataset.size === 'amt') {
+          if (!(T.amt > 0)) { U.toast('Enter an amount.'); return; }
+          q = T.amt / px;
+        } else q = m.available / per / 1.003;
+        lotsOrQty(q);
+        setField(o.inst.lot > 1 ? '#o-lots' : '#o-qty', o.inst.lot > 1 ? T.lots : T.qty);
+        update(); return;
+      }
       if (t.id === 'o-go') submit();
     };
 
+    if (MP.tr.search) MP.tr.search.load(T.market);
     drawMarket(); drawInst(); drawOrder();
     if (T.inst) loadQuote(); else if (T.market === 'NFO') tryNfo();
     update();

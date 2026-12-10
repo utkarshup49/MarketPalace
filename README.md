@@ -38,6 +38,7 @@ Stats: hit ratio, average R, expectancy, payoff, profit factor, drawdown, by mar
 - Code: `js/trade/` (rules, engine, feeds, data, stats, ui, ticket, pages), `css/trade.css`.
 - Data: one store doc `ptrade`, an append-only event log (merged across devices in `js/sync.js`).
 - Prices: Binance from the browser; Yahoo/NSE through `worker/price-proxy.js` (setup: `docs/price-proxy-setup.md`).
+- Order screen search: instant, offline suggestions from `data/symbols/{nse,us}.js` (all NSE equities and US stocks/ETFs, refreshed weekly by `.github/workflows/refresh-symbols.yml`); typo-tolerant, keyboard friendly. Quote card with change, day and 52-week range, mini chart, market open/closed. Sizing by risk %, amount or max; stop chips in %, target chips in R; summary with total, break-even, profit at target, funding and option max loss.
 - Plan and rules: `docs/paper-trading-plan.md`. Tests: `node scripts/test_trade.js`.
 
 ## Sync across devices (Google sign-in)

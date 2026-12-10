@@ -55,15 +55,18 @@ MP.tr = MP.tr || {};
   }
   function quote0(inst) {
     {
-      if (inst.m === 'CRYPTO') return binance('/api/v3/ticker/price?symbol=' + inst.sym).then(function (j) {
-        return { price: +j.price, ts: Date.now(), src: 'Binance spot', delayed: false };
+      if (inst.m === 'CRYPTO') return binance('/api/v3/ticker/24hr?symbol=' + inst.sym).then(function (j) {
+        return { price: +j.lastPrice, ts: j.closeTime || Date.now(), src: 'Binance spot', delayed: false,
+          prev: +j.openPrice, high: +j.highPrice, low: +j.lowPrice, vol: +j.quoteVolume, rangeLabel: '24h' };
       });
-      if (inst.m === 'PERP') return Promise.all([getJSON(FAPI + '/fapi/v1/ticker/price?symbol=' + inst.sym), getJSON(FAPI + '/fapi/v1/premiumIndex?symbol=' + inst.sym)]).then(function (a) {
-        return { price: +a[0].price, ts: a[0].time || Date.now(), mark: +a[1].markPrice, funding: +a[1].lastFundingRate, nextFunding: a[1].nextFundingTime, src: 'Binance futures', delayed: false };
+      if (inst.m === 'PERP') return Promise.all([getJSON(FAPI + '/fapi/v1/ticker/24hr?symbol=' + inst.sym), getJSON(FAPI + '/fapi/v1/premiumIndex?symbol=' + inst.sym)]).then(function (a) {
+        return { price: +a[0].lastPrice, ts: a[0].closeTime || Date.now(), mark: +a[1].markPrice, funding: +a[1].lastFundingRate, nextFunding: a[1].nextFundingTime, src: 'Binance futures', delayed: false,
+          prev: +a[0].openPrice, high: +a[0].highPrice, low: +a[0].lowPrice, vol: +a[0].quoteVolume, rangeLabel: '24h' };
       }, function () {
         /* Binance futures is blocked in some countries and networks: fall back to the spot price, and say so. */
-        return binance('/api/v3/ticker/price?symbol=' + inst.sym).then(function (j) {
-          return { price: +j.price, ts: Date.now(), src: 'Binance SPOT price (the futures API could not be reached, so the perpetual price may differ slightly)', delayed: false, spotFallback: true };
+        return binance('/api/v3/ticker/24hr?symbol=' + inst.sym).then(function (j) {
+          return { price: +j.lastPrice, ts: Date.now(), src: 'Binance SPOT price (the futures API could not be reached, so the perpetual price may differ slightly)', delayed: false, spotFallback: true,
+            prev: +j.openPrice, high: +j.highPrice, low: +j.lowPrice, vol: +j.quoteVolume, rangeLabel: '24h' };
         });
       });
       if (inst.m === 'NSE' || inst.m === 'US') return yahooQuote(yahooSym(inst));
@@ -77,9 +80,35 @@ MP.tr = MP.tr || {};
     return getJSON(p + '/yahoo/chart?symbol=' + encodeURIComponent(sym) + '&range=1d&interval=1m').then(function (j) {
       const r = j.chart && j.chart.result && j.chart.result[0];
       if (!r || r.meta.regularMarketPrice == null) throw new Error('Yahoo has no price for ' + sym);
-      const ts = r.meta.regularMarketTime * 1000;
-      return { price: r.meta.regularMarketPrice, ts: ts, src: 'Yahoo Finance', delayed: true, currency: r.meta.currency, name: r.meta.longName || r.meta.shortName };
+      const m = r.meta, ts = m.regularMarketTime * 1000, q = (r.indicators && r.indicators.quote && r.indicators.quote[0]) || {};
+      const spark = (r.timestamp || []).map(function (t, i) { return q.close && q.close[i] != null ? [t * 1000, q.close[i]] : null; }).filter(Boolean);
+      return { price: m.regularMarketPrice, ts: ts, src: 'Yahoo Finance', delayed: true, currency: m.currency, name: m.longName || m.shortName,
+        prev: m.chartPreviousClose != null ? m.chartPreviousClose : m.previousClose, high: m.regularMarketDayHigh, low: m.regularMarketDayLow,
+        h52: m.fiftyTwoWeekHigh, l52: m.fiftyTwoWeekLow, vol: m.regularMarketVolume, spark: spark, rangeLabel: 'Day' };
     });
+  }
+  /* Last 24 hours of prices for the small chart: [[t, close], ...] */
+  function spark(inst) {
+    if (inst.m !== 'CRYPTO' && inst.m !== 'PERP') return Promise.resolve(null);
+    return cached('s:' + R.key(inst), function () {
+      return candles(inst, Date.now() - 24 * 3600e3).then(function (c) { return c.map(function (x) { return [x.t, x.c]; }); });
+    }, 120000);
+  }
+  /* Market open or closed now (exchange holidays are not known). */
+  function status(m, now) {
+    now = now || Date.now();
+    if (m === 'CRYPTO' || m === 'PERP') return { open: true, text: 'Open 24/7' };
+    if (m === 'US') {
+      const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(new Date(now));
+      const g = function (t) { return (parts.filter(function (p) { return p.type === t; })[0] || {}).value; };
+      const min = +g('hour') * 60 + +g('minute'), wd = g('weekday');
+      const open = wd !== 'Sat' && wd !== 'Sun' && min >= 570 && min < 960;
+      return { open: open, text: open ? 'US market open' : 'US market closed (opens 9:30 AM New York time)' };
+    }
+    const p = R.istParts(now), wk = p.wd !== 0 && p.wd !== 6;
+    if (m === 'MCX') { const o = wk && p.min >= 540 && p.min < 23 * 60 + 30; return { open: o, text: o ? 'MCX open' : 'MCX closed (9:00 AM to 11:30 PM IST, weekdays)' }; }
+    const o = wk && p.min >= 555 && p.min < 930;
+    return { open: o, text: o ? 'NSE open' : 'NSE closed (9:15 AM to 3:30 PM IST, weekdays)' };
   }
   /* Index or stock value for an F&O underlying */
   function underlying(und) { return cached('u:' + und, function () { return yahooQuote(undYahoo(und)); }); }
@@ -193,6 +222,6 @@ MP.tr = MP.tr || {};
     });
   }
 
-  MP.tr.feeds = { quote: quote, underlying: underlying, nseChain: nseChain, candles: candles, priceAt: priceAt, closeOn: closeOn,
+  MP.tr.feeds = { quote: quote, spark: spark, status: status, underlying: underlying, nseChain: nseChain, candles: candles, priceAt: priceAt, closeOn: closeOn,
     funding: funding, search: search, testProxy: testProxy, hasProxy: function () { return !!proxy(); }, clear: function () { Object.keys(cache).forEach(function (k) { delete cache[k]; }); } };
 })();

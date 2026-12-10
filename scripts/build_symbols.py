@@ -17,7 +17,11 @@ def get(url, tries=3):
         try:
             req = urllib.request.Request(url, headers=UA)
             with urllib.request.urlopen(req, timeout=60) as r:
-                return r.read().decode("utf-8", "replace")
+                b = r.read()
+                try:
+                    return b.decode("utf-8")
+                except UnicodeDecodeError:
+                    return b.decode("cp1252", "replace")
         except Exception as e:
             print("retry", url, e, file=sys.stderr); time.sleep(3 * (i + 1))
     return None
