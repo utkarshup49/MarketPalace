@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>Lab · MarketPractice</title>
 <meta name="theme-color" content="#0f172a">
 <link rel="manifest" href="manifest.webmanifest">
@@ -24,6 +24,7 @@ try { var t = (JSON.parse(localStorage.getItem('mp.settings') || '{}') || {}).th
   <nav class="spaces" aria-label="Section"><a href="index.html">Learn</a><a href="trade.html">Trade</a><a href="lab.html" class="on" aria-current="page">Lab</a></nav>
   <span class="grow"></span>
   <button id="theme" class="themebtn" aria-label="Switch theme">☾</button>
+  <span id="acct" class="acct"></span>
 </header>
 <div class="layout">
   <nav id="nav"></nav>
@@ -33,6 +34,8 @@ try { var t = (JSON.parse(localStorage.getItem('mp.settings') || '{}') || {}).th
 <script src="js/store.js"></script>
 <script src="js/theme.js"></script>
 <script src="js/pwa.js"></script>
+<script src="js/firebase-config.js"></script>
+<script src="js/sync.js"></script>
 <script src="data/lab/index.js"></script>
 <script src="js/lab/lab.js"></script>
 </body>
