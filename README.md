@@ -140,3 +140,7 @@ and run it over every bundled chart. Signals are read on a candle's close and fi
 one trade at a time per symbol; a candle touching both stop and target counts as the stop.
 Engine: `js/practice/ruletest-engine.js` (tests: `node scripts/test_ruletest.js`); page: `js/practice/ruletest.js`;
 saved rules: `MP.store` doc `ruleTests`.
+
+## Lab (`lab.html`)
+
+Indicator settings Lab: for every Nifty 50 stock on daily, 4-hour and hourly charts, about 360 EMA, SMA, MACD and RSI settings are ranked on the older 75% of the last 1,200 candles, then the top 5 and the standard setting are tested on the newest 25% (candles the ranking never saw). Verdicts, a heatmap of every setting and the Varsity checklist score of each trade are shown per stock. Results are pre-built: `node scripts/build_lab.js` (about 15 seconds) reads `data/market` and writes `data/lab/`. Re-run it after the market data is rebuilt.
