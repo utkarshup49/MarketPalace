@@ -34,3 +34,19 @@ html[data-theme=dark] .lchip.ok { background:#14341f; color:#bbf7d0; } html[data
 @media (max-width:900px) { .lgrid { grid-template-columns:1fr; } }
 #main { min-width:0; }
 .lgrid > div { min-width:0; }
+/* Research tab */
+.rseg { flex-wrap:wrap; margin-bottom:8px; }
+.research h3 { font-size:17px; margin:22px 0 6px; }
+.research .finds li { margin:8px 0; line-height:1.55; }
+.research .rlist { margin:6px 0; padding-left:20px; font-size:14.5px; } .research .rlist li { margin:3px 0; }
+.lgrid2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; } @media (max-width:800px) { .lgrid2 { grid-template-columns:1fr; } }
+.heatt td.hx { min-width:52px; width:auto; padding:4px 6px; font-variant-numeric:tabular-nums; }
+.lchip.grey { background:var(--soft); color:var(--muted); }
+.rchart { width:100%; max-width:720px; height:auto; display:block; }
+.rchart .grid { stroke:var(--line); stroke-width:1; } .rchart .zero { stroke:var(--line2); stroke-width:1.5; }
+.rchart .split { stroke:var(--muted); stroke-dasharray:3 3; } .rchart .base { stroke:var(--ink2); stroke-width:2; stroke-dasharray:4 3; }
+.rchart .ax { font-size:11px; fill:var(--muted); }
+.rleg { display:flex; flex-wrap:wrap; gap:14px; font-size:13px; margin-bottom:6px; color:var(--ink2); }
+.rleg i { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:5px; vertical-align:-1px; }
+.rleg i.dash { height:0; border-top:2px dashed var(--ink2); border-radius:0; width:16px; vertical-align:3px; }
+.research .ltbl th:first-child { white-space:normal; min-width:150px; max-width:320px; }

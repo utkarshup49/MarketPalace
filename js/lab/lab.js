@@ -3,7 +3,8 @@
    worked on the newest 25% that the search never saw. Routes:
      #              overview: every stock, verdicts per timeframe, totals
      #how           how the test works, in plain words
-     #s/<SYM>/<tf>[/<family>]   one stock on one timeframe */
+     #s/<SYM>/<tf>[/<family>]   one stock on one timeframe
+     #research[/...]  the screener study (js/lab/research.js) */
 window.MP = window.MP || {};
 (function () {
   const X = MP.labIndex || { symbols: {}, families: [], method: {} };
@@ -76,7 +77,8 @@ window.MP = window.MP || {};
   /* ---------- nav ---------- */
   function nav(active) {
     const link = function (h, txt, extra) { return '<a href="#' + h + '"' + (active === h ? ' class="active"' : '') + '>' + txt + (extra || '') + '</a>'; };
-    return link('', 'Overview') + link('how', 'How the test works') +
+    return '<div class="nav-group"><div class="nav-title">Research</div>' + link('research', 'Screener study') + '</div>' +
+      '<div class="nav-group"><div class="nav-title">Indicator settings</div>' + link('', 'Overview') + link('how', 'How the test works') + '</div>' +
       '<div class="nav-group"><div class="nav-title">Stocks and indices</div>' +
       Object.keys(X.symbols).sort().map(function (s) {
         const b = bestOf((X.symbols[s].tfs || {})['1d']);
@@ -254,7 +256,8 @@ window.MP = window.MP || {};
   const st = { tf: '1d' };
   function render() {
     const h = location.hash.slice(1), main = $('#main'), parts = h.split('/');
-    if (parts[0] === 's' && X.symbols[parts[1]]) { $('#nav').innerHTML = nav('s/' + parts[1] + '/1d'); stock(main, parts[1], ['1d', '4h', '1h'].indexOf(parts[2]) >= 0 ? parts[2] : '1d', parts[3]); }
+    if (parts[0] === 'research') { $('#nav').innerHTML = nav('research'); MP.labResearch(main, parts[1]); }
+    else if (parts[0] === 's' && X.symbols[parts[1]]) { $('#nav').innerHTML = nav('s/' + parts[1] + '/1d'); stock(main, parts[1], ['1d', '4h', '1h'].indexOf(parts[2]) >= 0 ? parts[2] : '1d', parts[3]); }
     else if (h === 'how') { $('#nav').innerHTML = nav('how'); how(main); }
     else { $('#nav').innerHTML = nav(''); overview(main, st); }
   }
