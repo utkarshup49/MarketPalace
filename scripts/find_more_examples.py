@@ -174,7 +174,7 @@ def scan_volume(series):
     for ex, sym, cs in series:
         if sym in ("NIFTY", "BANKNIFTY"):
             continue  # Yahoo has no index volume
-        for i in range(40, len(cs) - 6):
+        for i in range(40, len(cs) - 21):
             av = vol_avg(cs, i)
             if not av:
                 continue
@@ -182,17 +182,18 @@ def scan_volume(series):
             ratio = cs[i]["v"] / av
             if abs(chg) < 1.2 or not (ratio >= 1.6 or ratio <= 0.7):
                 continue
-            a, b = i - 25, i + 5
+            a, b = i - 25, i + 20  # lesson chart shows 20 sessions after; the drill still uses 5
             if not clean(cs, a - 10, b, False):
                 continue
             up, high = chg > 0, ratio >= 1.6
             label, words = VOL_CASES[(up, high)]
             nxt = pct(cs[i]["c"], cs[i + 5]["c"])
+            nxt20 = pct(cs[i]["c"], cs[i + 20]["c"])
             avg_line = [vol_avg(cs, k) for k in range(a, b + 1)]
             # The drill shows the window ENDING on the day; the next 5 days are revealed after.
             drill.append({"symbol": sym, "tv": F.tv(ex, sym), "date": cs[i]["t"], "answer": label, "chg": round(chg, 2), "ratio": round(ratio, 2),
                           "next5": round(nxt, 2), "candles": [r[1:] for r in rows(cs[i - 25:i + 6])], "day": 25,
-                          "avg": [None if v is None else int(v) for v in avg_line]})
+                          "avg": [None if v is None else int(v) for v in avg_line[:31]]})
             agree = (nxt > 0) == up
             if high:
                 kind = "textbook" if agree and abs(nxt) >= 2 else "failed" if (not agree and abs(nxt) >= 2) else None
@@ -201,8 +202,8 @@ def scan_volume(series):
             if not kind:
                 continue
             note = ("%s %s (%+.1f%%, volume %.1f× its 10-day average) → Varsity reads it as %s. "
-                    "Next 5 sessions: %+.1f%%%s.") % (sym, words, chg, ratio, label.lower().replace("caution: ", "caution, "),
-                                                     nxt, "" if kind != "failed" else ", so the high-volume move did NOT follow through")
+                    "Next 5 sessions: %+.1f%%; next 20: %+.1f%%%s.") % (sym, words, chg, ratio, label.lower().replace("caution: ", "caution, "),
+                                                     nxt, nxt20, "" if kind != "failed" else ", so the high-volume move did NOT follow through")
             e = base(ex, sym, "1D", cs[i]["t"], kind, note, 25, 25, cs[a:b + 1])
             e["panes"] = [{"kind": "volume", "title": "Volume (orange = 10-day avg)", "avg": rnd(avg_line)}]
             e["labels"] = [{"i": 25, "text": label.replace("Caution: ", ""), "pos": "above" if up else "below", "color": GREEN if label == "Bullish" else RED if label == "Bearish" else ORANGE}]

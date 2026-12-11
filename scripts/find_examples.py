@@ -39,7 +39,10 @@ CIPLA COALINDIA DRREDDY EICHERMOT ETERNAL GRASIM HCLTECH HDFCBANK HDFCLIFE HEROM
 ICICIBANK INDUSINDBK INFY ITC JIOFIN JSWSTEEL KOTAKBANK LT M&M MARUTI NESTLEIND NTPC ONGC POWERGRID RELIANCE
 SBILIFE SBIN SHRIRAMFIN SUNPHARMA TATACONSUM TATAMOTORS TATASTEEL TCS TECHM TITAN TRENT ULTRACEMCO WIPRO""".split()
 
-BEFORE, AFTER = 25, 8
+BEFORE, AFTER = 25, 20
+# The worked/failed label still judges the short-term trade: confirmation candle + stop held for JUDGE sessions.
+# The note then tells the whole AFTER-session story (stop hit later? best move? close after 10 and 20?).
+JUDGE = 8
 
 
 def load_yf(yahoo, years):
@@ -136,6 +139,37 @@ def pct(a, b):
 
 def fmt(x):
     return "{:,.2f}".format(x)
+
+
+def outcome(close0, after, d, stop=None, unit="sessions"):
+    """What happened in the candles after the pattern. Returns (session the stop was first hit or None, sentence)."""
+    n = len(after)
+    short = " (only %d %s of data so far)" % (n, unit) if n < AFTER else ""
+    closes = "close %+.1f%% after %d %s" % (pct(close0, after[min(n, 10) - 1]["c"]), min(n, 10), unit)
+    if n > 10:
+        closes += " and %+.1f%% after %d" % (pct(close0, after[-1]["c"]), n)
+    if d in ("bullish", "bearish") and stop is not None:
+        bull = d == "bullish"
+        hits = [j + 1 for j, c in enumerate(after) if (c["l"] < stop if bull else c["h"] > stop)]
+        first = hits[0] if hits else None
+        ext = [c["h"] if bull else c["l"] for c in after]
+        upto = (first - 1) if first else n  # best move BEFORE the stop was hit
+        if upto:
+            best_j = max(range(upto), key=lambda j: ext[j] if bull else -ext[j])
+            best = "Best move%s %+.1f%% (%s %d)" % (" before that" if first else "", pct(close0, ext[best_j]), unit[:-1], best_j + 1)
+        else:
+            best = "Stopped out straight away"
+        what = "Stop loss (%s at %s) " % ("low" if bull else "high", fmt(stop))
+        if first is None:
+            what += "held for all %d %s%s." % (n, unit, short)
+        elif first <= JUDGE:
+            what += "was HIT on %s %d." % (unit[:-1], first)
+        else:
+            what += "held for %d %s, then was hit on %s %d." % (first - 1, unit, unit[:-1], first)
+        return first, "%s %s; %s." % (what, best, closes)
+    hi = max(c["h"] for c in after)
+    lo = min(c["l"] for c in after)
+    return None, "Over the next %d %s%s: high %+.1f%%, low %+.1f%%; %s." % (n, unit, short, pct(close0, hi), pct(close0, lo), closes)
 
 
 def trend_move(cs, start):
@@ -278,16 +312,11 @@ def describe(topic, hit, cs, conf):
         s.append("The next candle did NOT confirm it.")
         failed = True
     after = cs[i1 + 1:i1 + 1 + AFTER]
-    if "stop" in hit and d in ("bullish", "bearish") and after:
-        hit_stop = any(c["l"] < hit["stop"] for c in after) if d == "bullish" else any(c["h"] > hit["stop"] for c in after)
-        mv = pct(cs[i1]["c"], after[-1]["c"])
-        s.append("Stop loss (%s at %s) %s in the next %d sessions; close moved %+.1f%% over them." % (
-            "low" if d == "bullish" else "high", fmt(hit["stop"]), "was HIT" if hit_stop else "held", len(after), mv))
-        if hit_stop:
+    if after:
+        stop_hit, sentence = outcome(cs[i1]["c"], after, d, hit.get("stop"))
+        s.append(sentence)
+        if stop_hit and stop_hit <= JUDGE:
             failed = True
-    elif after:
-        s.append("Close moved %+.1f%% over the next %d sessions." % (pct(cs[i1]["c"], after[-1]["c"]), len(after)))
-
     if failed:
         kind = "failed"
     elif imperfect:
@@ -366,7 +395,7 @@ def fill_hourly(args, found):
                         continue
                     conf = P.confirmation(cs, hit)
                     note, kind, score = describe(topic, hit, cs, conf)
-                    note = note.replace("sessions", "candles").replace("10-day average", "10-candle average")
+                    note = note.replace("session", "candle").replace("10-day average", "10-candle average")
                     found[topic].append({
                         "symbol": sym, "exchange": "NSE", "tv": tv("NSE", sym), "timeframe": "1H", "date": cs[hit["end"]]["t"],
                         "kind": kind, "verified": False, "note": note + " (Hourly chart.)",
