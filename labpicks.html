@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Lab screener · MarketPractice</title>
+<meta name="claude:search" content="A technical analysis learning site for market beginners. Each candlestick pattern, chart pattern and indicator gets its full trading conditions (prior trend, shape rules, confirmation, entry, stop loss, target, failure cases), a drawn textbook diagram and real-world variations, plus step-by-step lessons, drills, checkpoint quizzes, a practice game and spaced revision reminders. Like a pattern encyclopedia or a Varsity-style course with charts.">
+<meta name="theme-color" content="#0f172a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MarketPractice">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/edge.css">
+<link rel="stylesheet" href="css/practice.css">
+<link rel="stylesheet" href="css/trade.css">
+<link rel="stylesheet" href="css/forward.css">
+<link rel="stylesheet" href="css/ruletest.css">
+<link rel="stylesheet" href="css/screener.css">
+<link rel="stylesheet" href="css/lab.css">
+<script>/* Apply the saved theme before the page draws (no flash). js/theme.js owns the setting. */
+try { var t = (JSON.parse(localStorage.getItem('mp.settings') || '{}') || {}).theme || 'auto';
+  document.documentElement.dataset.theme = (t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches)) ? 'dark' : 'light'; } catch (e) {}</script>
+</head>
+<body>
+<header class="top">
+  <button id="menu" aria-label="Menu">☰</button>
+  <a href="lab.html" class="brand">MarketPractice</a>
+  <nav class="spaces" aria-label="Section"><a href="index.html">Learn</a><a href="trade.html">Trade</a><a href="lab.html" class="on" aria-current="page">Lab</a></nav>
+  <span id="xp" class="xp"></span>
+  <button id="theme" class="themebtn" aria-label="Switch theme">☾</button>
+  <span id="acct" class="acct"></span>
+</header>
+<div class="layout">
+  <nav id="nav"></nav>
+  <main id="main"></main>
+</div>
+<div id="popup" class="overlay" hidden></div>
+<div id="toast" class="toast" hidden></div>
+<script src="js/gen.js"></script>
+<script src="js/indicators.js"></script>
+<script src="js/chart.js"></script>
+<script src="js/store.js"></script>
+<script src="js/track.js"></script>
+<script src="js/risk.js"></script>
+<script src="js/theme.js"></script>
+<script src="js/pwa.js"></script>
+<script src="js/progress.js"></script>
+<script src="js/firebase-config.js"></script>
+<script src="js/sync.js"></script>
+<script src="js/content/scene.js"></script>
+<script src="js/content/basics.js"></script>
+<script src="js/content/candles-single.js"></script>
+<script src="js/content/candles-multi.js"></script>
+<script src="js/content/candles-more.js"></script>
+<script src="js/content/chart-patterns.js"></script>
+<script src="js/content/chart-more.js"></script>
+<script src="js/content/indicators.js"></script>
+<script src="js/content/quiz.js"></script>
+<script src="js/content/levels.js"></script>
+<script src="js/content/risk.js"></script>
+<script src="data/examples.js"></script>
+<script src="data/examples-more.js"></script>
+<script src="js/pages/mistakes.js"></script>
+<script src="js/pages/report.js"></script>
+<script src="data/market/index.js"></script>
+<script src="js/trade/proxy-config.js"></script>
+<script src="js/practice/live.js"></script>
+<script src="js/practice/core.js"></script>
+<script src="js/practice/whatnext.js"></script>
+<script src="js/practice/edge.js"></script>
+<script src="js/practice/regime.js"></script>
+<script src="js/practice/playbook.js"></script>
+<script src="js/practice/rchart.js"></script>
+<script src="js/practice/replay.js"></script>
+<script src="js/practice/holdexit.js"></script>
+<script src="js/practice/spot.js"></script>
+<script src="js/practice/drills.js"></script>
+<script src="js/practice/draw.js"></script>
+<script src="js/practice/study.js"></script>
+<script src="js/practice/forward.js"></script>
+<script src="js/practice/ruletest-engine.js"></script>
+<script src="js/practice/ruletest.js"></script>
+<script src="js/pages/risk.js"></script>
+<script src="js/pages/volume-drill.js"></script>
+<script src="js/pages/screener.js"></script>
+<script src="js/lab/labpicks.js"></script>
+<script>/* Lab space: own side menu, start on the Lab screener. */
+MP.spaceName = 'Lab';
+if (!location.hash || location.hash === '#') history.replaceState(null, '', '#lpicks');
+MP.navOverride = function (m) {
+  const a = function (h, t, on) { return '<a href="' + h + '" class="navhome' + (on ? ' active' : '') + '">' + t + '</a>'; };
+  return '<div class="nav-group"><div class="nav-title">Research</div>' + a('lab.html#research', 'Screener study') + a('#lpicks', 'Lab screener', /^lpicks/.test(m)) + '</div>' +
+    '<div class="nav-group"><div class="nav-title">Indicator settings</div>' + a('lab.html', 'Overview') + a('lab.html#how', 'How the test works') + '</div>' +
+    '<div class="nav-group"><div class="nav-title">Elsewhere</div>' + a('index.html#picks', 'Today\'s picks (original)') + a('index.html', 'Learn') + '</div>';
+};
+</script>
+<script src="js/app.js"></script>
+</body>
+</html>

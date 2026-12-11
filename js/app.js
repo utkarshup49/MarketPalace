@@ -493,7 +493,8 @@
     $('#xp').innerHTML = '<span class="lvl">Lv ' + lv.n + '</span><span class="hx">' + lv.xp + ' XP</span><span class="hs">' + P.streak() + 'd streak</span><span class="hg"><i style="width:' + Math.min(100, Math.round(P.todayXp() / P.DAILY_GOAL * 100)) + '%"></i></span>';
     const m = location.hash.slice(1);
     const pid = m.split('/')[0];
-    $('#nav').innerHTML = nav(byId[m] ? m : m === 'practice' ? 'practice' : MP.pages[pid] ? pid : null);
+    /* Another space (labpicks.html) can bring its own side menu. */
+    $('#nav').innerHTML = MP.navOverride ? MP.navOverride(m) : nav(byId[m] ? m : m === 'practice' ? 'practice' : MP.pages[pid] ? pid : null);
     checkBadges();
   }
   function toast(msg) {
@@ -541,7 +542,7 @@
     else if (m === 'practice') { main.innerHTML = practicePage(); wirePractice(); }
     else if (pg) { main.innerHTML = ''; pg.render(main, m.split('/').slice(1)); }
     else main.innerHTML = home();
-    document.title = (t ? t.name + ' · ' : m === 'practice' ? 'Practice · ' : pg ? pg.title + ' · ' : '') + 'MarketPractice: Learn';
+    document.title = (t ? t.name + ' · ' : m === 'practice' ? 'Practice · ' : pg ? pg.title + ' · ' : '') + 'MarketPractice: ' + (MP.spaceName || 'Learn');
     refreshChrome();
   }
 
@@ -557,6 +558,6 @@
   document.addEventListener('DOMContentLoaded', function () {
     $('#menu').addEventListener('click', function () { document.body.classList.toggle('nav-open'); });
     render();
-    popup();
+    if (!MP.navOverride) popup();
   });
 })();

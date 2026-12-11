@@ -77,7 +77,7 @@ window.MP = window.MP || {};
   /* ---------- nav ---------- */
   function nav(active) {
     const link = function (h, txt, extra) { return '<a href="#' + h + '"' + (active === h ? ' class="active"' : '') + '>' + txt + (extra || '') + '</a>'; };
-    return '<div class="nav-group"><div class="nav-title">Research</div>' + link('research', 'Screener study') + '</div>' +
+    return '<div class="nav-group"><div class="nav-title">Research</div>' + link('research', 'Screener study') + '<a href="labpicks.html#lpicks">Lab screener</a></div>' +
       '<div class="nav-group"><div class="nav-title">Indicator settings</div>' + link('', 'Overview') + link('how', 'How the test works') + '</div>' +
       '<div class="nav-group"><div class="nav-title">Stocks and indices</div>' +
       Object.keys(X.symbols).sort().map(function (s) {

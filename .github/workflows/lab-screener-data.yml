@@ -1,0 +1,55 @@
+# Nightly Lab screener (research picks, labpicks.html) for every NSE main-board stock
+# (scripts/build_lab_screener.py -> data/labscreener/). Runs a little after the main screener;
+# the later runs are backups. The main screener and its workflows are not touched.
+name: Lab screener data
+
+on:
+  schedule:
+    - cron: "20 13 * * 1-5"   # 18:50 IST
+    - cron: "5 17 * * 1-5"    # 22:35 IST (backup)
+    - cron: "50 1 * * 2-6"    # 07:20 IST next morning (backup)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: lab-screener-data
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install yfinance
+        run: pip install --quiet yfinance
+      - name: Research picks for every NSE stock
+        run: python scripts/build_lab_screener.py
+      - name: Commit if anything changed
+        id: commit
+        run: |
+          AS_OF=$(grep -o '"asOf":"[0-9-]*"' data/labscreener/picks.js | head -1 | cut -d'"' -f4)
+          git add data/labscreener
+          if git diff --cached --quiet; then
+            echo "Nothing new."
+            echo "changed=0" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Lab screener data for $AS_OF"
+          git pull --rebase --quiet origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+          echo "changed=1" >> "$GITHUB_OUTPUT"
+      - name: Ask GitHub Pages to rebuild
+        if: steps.commit.outputs.changed == '1'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" --silent
