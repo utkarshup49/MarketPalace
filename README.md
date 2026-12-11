@@ -139,6 +139,8 @@ Calls are saved in the `forward` store doc and synced per call.
   the 1990s, kept in `data/screener/ath.json` and adjusted for later splits/bonuses), 52-week highs/lows,
   20-day breakouts on volume, Bollinger squeezes, golden/death crosses, strength vs the Nifty, and weekly-chart
   signals, each list sorted by a 0-100 priority (how many signs of strength or weakness line up).
+- **Past days**: each run also saves `data/screener/days/<date>.js` (that evening's picks and scanner lists);
+  the last 23 trading days (about a month) are kept and shown in a date bar, with each stock's move since.
 - **Track record**: each pick is graded on the candles after it (target or stop first, in R).
 
 Charts and "Replay the run-up" load live candles through the price proxy; each pick also opens the

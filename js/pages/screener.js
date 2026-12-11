@@ -88,6 +88,7 @@
   function setPref(k, v) { MP.store.update('screenerPrefs', {}, function (p) { p = p || {}; p[k] = v; return p; }); }
   function patName(pat, side) { return pat ? PR.evName({ p: pat.p, d: side }) : null; }
   function staleNote(asOf) {
+    if (isPast()) return '';
     const late = MP.progress.daysBetween(asOf, istToday());
     return late > 3 ? '<p class="fw-warn">The newest data is from <b>' + fmtDate(asOf) + '</b>, ' + late + ' days ago. The nightly update may have failed.</p>' : '';
   }
@@ -122,16 +123,19 @@
 
   /* ---------------- #picks ---------------- */
   function renderPicks(main, args) {
+    VIEW.day = null;
+    if (args[0] && args[0].charAt(0) === '@') { VIEW.day = args[0].slice(1); args = args.slice(1); }
     main.innerHTML = '<article class="topic sc"><div id="sc"></div></article>';
     const el = MP.ui.$('#sc', main);
     PR.loading(el, 'Loading today\'s picks…');
     if (args[0] === 'chart' && args[1]) return chartView(el, decodeURIComponent(args[1]));
     if (args[0] === 'x' && SECTIONS[args[1]]) {
       PR.loading(el, 'Loading the scanners…');
-      Promise.all([scan(), picks().catch(function () { return null; })]).then(function (r) { if (PR.here(el)) scanView(el, r[0], r[1], args[1]); }).catch(function (e) { PR.fail(el, e); });
+      Promise.all([viewScan(), viewPicks().catch(function () { return null; }), dayList()]).then(function (r) { if (PR.here(el)) scanView(el, r[0], r[1], args[1]); }).catch(function (e) { PR.fail(el, e); });
       return;
     }
-    picks().then(function (D) {
+    Promise.all([viewPicks(), dayList()]).then(function (res) {
+      const D = res[0];
       if (!PR.here(el)) return;
       if (args[0] === 's') return pickView(el, D, args[1], args[2], decodeURIComponent(args[3] || ''));
       const tf = args[0] === 'w' ? 'w' : 'd', side = ['buy', 'sell', 'track'].indexOf(args[1]) >= 0 ? args[1] : 'buy';
@@ -140,16 +144,17 @@
   }
 
   function header(D, tf, side) {
-    const built = new Date(D.built.replace('Z', ':00Z')).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
-    return topBar(side === 'track' ? 'track' : 'checklist') + '<h1>' + (tf === 'w' ? 'This week\'s checklist picks' : 'Today\'s checklist picks') + '</h1>' +
+    const built = /Z$/.test(D.built || '') ? new Date(D.built.replace('Z', ':00Z')).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+    return topBar(side === 'track' ? 'track' : 'checklist') + '<h1>' + (isPast() ? 'Checklist picks of ' + fmtDate(D.asOf) + (tf === 'w' ? ' (weekly)' : '') : tf === 'w' ? 'This week\'s checklist picks' : 'Today\'s checklist picks') + '</h1>' +
       '<p class="muted pintro">Every evening the screener runs the trade checklist on all ' + D.scanned.toLocaleString('en-IN') + ' NSE stocks it could download, on the ' +
       (tf === 'w' ? 'weekly' : 'daily') + ' chart. Only the ' + D.liquid.toLocaleString('en-IN') + ' liquid ones (price over ₹' + D.rules.minPrice + ', over ₹' + D.rules.minTurnoverCr + ' crore traded a day) can be picked. Each list shows the ' + D.rules.top + ' best scores with at least ' + D.rules.minScore + ' of 9 points.</p>' +
-      '<div class="fw-head"><div><b>Data as of ' + fmtDate(D.asOf) + ' close</b><span class="muted"> · updated ' + built + '</span></div>' +
+      pastBanner() + '<div class="fw-head"><div><b>Data as of ' + fmtDate(D.asOf) + ' close</b><span class="muted">' + (built ? ' · updated ' + built : '') + '</span></div>' +
       (tf === 'w' && !D.weekDone ? '<div class="small">This week\'s candle is still forming: it is final after Friday\'s close.</div>' : '') + '</div>' + staleNote(D.asOf) +
-      '<div class="pbar sc-bar">' + seg('tf', [['d', 'Daily · today'], ['w', 'Weekly · this week']], tf) + seg('side', [['buy', 'Buy side'], ['sell', 'Sell side'], ['track', 'Track record']], side) + '</div>';
+      '<div class="pbar sc-bar">' + seg('tf', isPast() ? [['d', 'Daily'], ['w', 'Weekly']] : [['d', 'Daily · today'], ['w', 'Weekly · this week']], tf) + seg('side', [['buy', 'Buy side'], ['sell', 'Sell side'], ['track', 'Track record']], side) + '</div>';
   }
 
   function listView(el, D, tf, side) {
+    VIEW.D = D;
     const P = prefs();
     const tier = P.tier != null ? String(P.tier) : '2';
     let h = header(D, tf, side);
@@ -171,19 +176,19 @@
   }
   function card(r, tf, k) {
     const L = LISTS[k], pn = patName(r.pat, L.side);
-    return '<a class="sc-card ' + (L.side > 0 ? 'bull' : 'bear') + '" href="#picks/s/' + tf + '/' + k + '/' + encodeURIComponent(r.sym) + '">' +
+    return '<a class="sc-card ' + (L.side > 0 ? 'bull' : 'bear') + '" href="' + link('s/' + tf + '/' + k + '/' + encodeURIComponent(r.sym)) + '">' +
       '<div class="sc-top"><b>' + esc(r.sym) + '</b><span class="sc-score">' + r.score + '/9</span></div>' +
       '<div class="small muted sc-name">' + esc(r.name) + '</div>' + dots(r.pass) +
       spark(r.sp, { level: r.level }) +
       '<div class="small">₹' + PR.px(r.entry) + ' · RSI ' + Math.round(r.rsi) + ' · R:R ' + (r.rr >= 10 ? '10+' : r.rr.toFixed(1)) + '</div>' +
-      (pn ? '<div class="small">' + (L.side > 0 ? '▲ ' : '▼ ') + esc(pn) + '</div>' : '') + '</a>';
+      (pn ? '<div class="small">' + (L.side > 0 ? '▲ ' : '▼ ') + esc(pn) + '</div>' : '') + since(r.sym, r.entry, L.side) + '</a>';
   }
   function wireTop(el, tf, side) {
     MP.ui.$$('.seg[data-k] button', el).forEach(function (b) {
       b.onclick = function () {
         const k = b.parentNode.dataset.k, v = b.dataset.v;
-        if (k === 'tier') { setPref('tier', +v); listView(el, MP.screenerPicks, tf, side); return; }
-        location.hash = '#picks/' + (k === 'tf' ? v : tf) + '/' + (k === 'side' ? v : side);
+        if (k === 'tier') { setPref('tier', +v); listView(el, VIEW.D || MP.screenerPicks, tf, side); return; }
+        location.hash = side === 'track' && k === 'tf' ? '#picks/' + v + '/track' : link((k === 'tf' ? v : tf) + '/' + (k === 'side' ? v : side));
       };
     });
   }
@@ -213,10 +218,10 @@
   /* One pick, point by point */
   function pickView(el, D, tf, k, sym) {
     const L = LISTS[k], r = L && D[tf === 'w' ? 'w' : 'd'][k].find(function (x) { return x.sym === sym; });
-    if (!r) { el.innerHTML = '<div class="crumb"><a href="#picks">← Picks</a></div><p class="err">' + esc(sym) + ' is not in this list any more (the lists change every evening).</p><p><a href="#picks/chart/' + encodeURIComponent(sym) + '">See its chart</a></p>'; return; }
+    if (!r) { el.innerHTML = '<div class="crumb"><a href="' + link('') + '">← Picks</a></div><p class="err">' + esc(sym) + ' is not in this list any more (the lists change every evening).</p><p><a href="#picks/chart/' + encodeURIComponent(sym) + '">See its chart</a></p>'; return; }
     tf = tf === 'w' ? 'w' : 'd';
     const pn = patName(r.pat, L.side), long = L.side > 0;
-    let h = '<div class="crumb"><a href="#picks/' + tf + '/' + (long ? 'buy' : 'sell') + '">← ' + (tf === 'w' ? 'This week\'s' : 'Today\'s') + ' picks</a></div>' +
+    let h = '<div class="crumb"><a href="' + link(tf + '/' + (long ? 'buy' : 'sell')) + '">← ' + (VIEW.day ? 'Picks of ' + fmtDate(VIEW.day) : tf === 'w' ? 'This week\'s picks' : 'Today\'s picks') + '</a></div>' + pastBanner() +
       '<h1>' + esc(r.sym) + ' <span class="muted">' + esc(r.name) + '</span></h1>' +
       '<p><span class="pill ' + (long ? 'green' : '') + '">' + (long ? 'Buy' : 'Sell') + ' · ' + L.name + '</span> <span class="pill grey">' + (tf === 'w' ? 'Weekly chart' : 'Daily chart') + '</span> <b class="sc-big">' + r.score + '/9</b> ' + dots(r.pass) + '</p>' +
       staleNote(D.asOf) +
@@ -330,13 +335,88 @@
       { id: 'wMacdDn', name: 'Weekly MACD crossed below its signal', dir: -1, f: function (r) { return r.wMacdX === -1; }, m: function (r) { return 'Weekly RSI ' + Math.round(r.wRsi); } }
     ] }
   };
+
+  /* ---------------- past days (data/screener/days/) ---------------- */
+  const VIEW = { day: null };   /* null = the latest run */
+  function link(path) { return '#picks/' + (VIEW.day ? '@' + VIEW.day + (path ? '/' : '') : '') + path; }
+  function dayList() {
+    return loadFile2('data/screener/days/index.js', function () { return MP.screenerDayList; }).catch(function () { return []; });
+  }
+  function loadDay(d) { return loadFile2('data/screener/days/' + d + '.js', function () { return (MP.screenerDays || {})[d]; }); }
+  const loads2 = {};
+  function loadFile2(src, get) {
+    if (get()) return Promise.resolve(get());
+    if (!loads2[src]) {
+      loads2[src] = new Promise(function (ok, fail) {
+        const s = document.createElement('script');
+        s.src = src + '?v=' + stampKey();
+        s.onload = function () { get() ? ok(get()) : fail(new Error(src + ' is empty')); };
+        s.onerror = function () { delete loads2[src]; s.remove(); fail(new Error('No saved screener for that day (' + src + ').')); };
+        document.head.appendChild(s);
+      });
+    }
+    return loads2[src];
+  }
+  function isPast() { return VIEW.day && MP.screenerPicks && VIEW.day !== MP.screenerPicks.asOf; }
+  /* Picks file shaped object for the day being viewed. */
+  function viewPicks() {
+    return picks().then(function (D) {
+      if (!VIEW.day || VIEW.day === D.asOf) { VIEW.day = null; return D; }
+      return Promise.all([loadDay(VIEW.day), stats().catch(function () { return null; })]).then(function (r) {
+        const x = r[0];
+        return Object.assign({}, D, { asOf: x.asOf, built: '', weekDone: x.weekDone, d: x.d, w: x.w });
+      });
+    });
+  }
+  function viewScan() {
+    return Promise.all([scan(), picks()]).then(function (r) {
+      const S = r[0];
+      if (!VIEW.day || VIEW.day === r[1].asOf) { VIEW.day = null; return S; }
+      return Promise.all([loadDay(VIEW.day), stats().catch(function () { return null; })]).then(function (q) {
+        const x = q[0], names = {};
+        S.rows.forEach(function (row) { names[row.sym] = row.name; });
+        if (q[1]) q[1].rows.forEach(function (row) { if (!names[row[0]]) names[row[0]] = row[1]; });
+        return { asOf: x.asOf, weekDone: x.weekDone, rows: x.scan.rows.map(function (a) { const row = {}; x.scan.cols.forEach(function (c, i) { row[c] = a[i]; }); row.name = names[row.sym] || row.sym; return row; }) };
+      });
+    });
+  }
+  function dayBar(cur) {
+    const L = (MP.screenerDayList || []).slice().reverse();
+    if (L.length < 2 || cur === 'track' || cur === '') return '';
+    const latest = MP.screenerPicks ? MP.screenerPicks.asOf : L[0];
+    const sel = VIEW.day || latest;
+    const path = function (d) {
+      const rest = location.hash.replace(/^#picks\/?/, '').replace(/^@[\d-]+\/?/, '');
+      return '#picks/' + (d === latest ? '' : '@' + d + (rest ? '/' : '')) + rest;
+    };
+    let lastWeek = null;
+    return '<div class="sc-days" role="tablist" aria-label="Day">' + L.map(function (d) {
+      const dt = new Date(d + 'T00:00:00Z'), wk = Math.floor((dt.getTime() / 86400000 + 3) / 7);
+      const sep = lastWeek != null && wk !== lastWeek ? '<span class="sc-wsep"></span>' : ''; lastWeek = wk;
+      return sep + '<a href="' + path(d) + '" class="' + (d === sel ? 'on' : '') + '"><small>' + dt.toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' }) + '</small><b>' + dt.getUTCDate() + '</b><small>' + (d === latest ? 'Latest' : dt.toLocaleDateString('en-IN', { month: 'short', timeZone: 'UTC' })) + '</small></a>';
+    }).join('') + '</div>';
+  }
+  function pastBanner() {
+    if (!isPast()) return '';
+    return '<p class="sc-past">📅 You are looking at the screener from the <b>' + fmtDate(VIEW.day) + '</b> close. Cards show how far each stock has moved since then, up to the latest close (' + fmtDate(MP.screenerPicks.asOf) + '). <a href="' + location.hash.replace(/@[\d-]+\/?/, '') + '">Back to the latest</a></p>';
+  }
+  /* "Since then" line on a past day's card: move from that day's close to the latest close, in the trade's direction. */
+  function since(sym, from, dir) {
+    if (!isPast() || !MP.screenerStats) return '';
+    const row = MP.screenerStats.rows.find(function (x) { return x[0] === sym; });
+    if (!row || !from) return '';
+    const m = (row[3] / from - 1) * 100, good = m * dir > 0;
+    return '<div class="small sc-since ' + (good ? 'up' : m ? 'dn' : '') + '">Since then: ' + pct(m, 1) + ' (now ₹' + PR.px(row[3]) + ')' + (dir < 0 ? ', ' + (good ? 'good' : 'bad') + ' for a short' : '') + '</div>';
+  }
   function topBar(cur) {
-    const tabs = [['checklist', '✅ Checklist picks', '#picks']].concat(Object.keys(SECTIONS).map(function (k) { return [k, SECTIONS[k].icon + ' ' + SECTIONS[k].name, '#picks/x/' + k]; }))
+    const tabs = [['checklist', '✅ Checklist picks', link('')]].concat(Object.keys(SECTIONS).map(function (k) { return [k, SECTIONS[k].icon + ' ' + SECTIONS[k].name, link('x/' + k)]; }))
       .concat([['track', '📊 Track record', '#picks/d/track']]);
     return '<div class="sc-tabs sc-sections">' + tabs.map(function (t) { return '<a href="' + t[2] + '" class="' + (t[0] === cur ? 'on' : '') + '">' + t[1] + '</a>'; }).join('') + '</div>' +
-      '<div class="sc-find"><input id="scFind" list="scFindList" type="search" placeholder="Look up any stock: symbol or name" autocomplete="off" autocapitalize="characters" aria-label="Look up any stock"><datalist id="scFindList"></datalist></div>';
+      dayBar(cur) + '<div class="sc-find"><input id="scFind" list="scFindList" type="search" placeholder="Look up any stock: symbol or name" autocomplete="off" autocapitalize="characters" aria-label="Look up any stock"><datalist id="scFindList"></datalist></div>';
   }
   function wireSearch(el) {
+    const on = MP.ui.$('.sc-days a.on', el);
+    if (on && on.parentNode.scrollWidth > on.parentNode.clientWidth) on.parentNode.scrollLeft = Math.max(0, on.offsetLeft - on.parentNode.offsetLeft - 40);
     const inp = MP.ui.$('#scFind', el); if (!inp) return;
     const fill = function () {
       stats().then(function (S) {
@@ -385,15 +465,15 @@
       '<div class="small muted sc-name">' + esc(r.name) + ' · ₹' + PR.px(r.c) + '</div>' +
       '<div class="sc-pri" title="Priority ' + pr + ' of 100"><i style="width:' + pr + '%"></i><span>Priority ' + pr + '</span></div>' +
       '<div class="small">' + esc(L.m(r)) + '</div>' + chips(r) +
-      (ck.length ? '<div class="small sc-also">✅ Also a checklist pick</div>' : '') + '</a>';
+      (ck.length ? '<div class="small sc-also">✅ Also a checklist pick</div>' : '') + since(r.sym, r.c, L.dir) + '</a>';
   }
   function scanView(el, S, D, sec) {
     const P = prefs(), tier = P.tier != null ? String(P.tier) : '2', X = SECTIONS[sec];
     const open = {};
     function draw() {
       const rows = S.rows.filter(function (r) { return r.tier <= +tier; });
-      let h = topBar(sec) + '<h1>' + X.icon + ' ' + X.name + '</h1><p class="muted pintro">' + X.intro + '</p>' +
-        '<div class="fw-head"><div><b>Data as of ' + fmtDate(S.asOf) + ' close</b><span class="muted"> · ' + S.rows.length.toLocaleString('en-IN') + ' liquid NSE stocks scanned</span></div>' +
+      let h = topBar(sec) + '<h1>' + X.icon + ' ' + X.name + '</h1><p class="muted pintro">' + X.intro + '</p>' + pastBanner() +
+        '<div class="fw-head"><div><b>Data as of ' + fmtDate(S.asOf) + ' close</b><span class="muted"> · ' + (isPast() ? S.rows.length.toLocaleString('en-IN') + ' stocks in these lists that day' : S.rows.length.toLocaleString('en-IN') + ' liquid NSE stocks scanned') + '</span></div>' +
         (X.weekNote && !S.weekDone ? '<div class="small">This week\'s candle is still forming: weekly signals are final after Friday\'s close.</div>' : '') + '</div>' + staleNote(S.asOf) +
         '<div class="pbar">' + seg('tier', TIERS, tier) + '</div>' +
         '<nav class="sc-jump">' + X.lists.map(function (L) { const n = rows.filter(L.f).length; return '<a href="#" data-jump="' + L.id + '">' + esc(L.name) + ' <b>' + n + '</b></a>'; }).join('') + '</nav>';

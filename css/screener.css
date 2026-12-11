@@ -76,3 +76,13 @@ html[data-theme=dark] .sc-pri i { background: #1e40af; } html[data-theme=dark] .
 .sc-facts > div { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; display: flex; flex-direction: column; }
 .sc-facts span { font-size: 12.5px; color: var(--muted); } .sc-facts small { color: var(--muted); font-weight: 400; }
 .sc-find { margin: 0 0 12px; }
+/* past days */
+.sc-days { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 6px; margin: 0 0 8px; -webkit-overflow-scrolling: touch; align-items: stretch; }
+.sc-days a { flex: none; min-width: 52px; display: flex; flex-direction: column; align-items: center; line-height: 1.15; padding: 5px 6px; border: 1px solid var(--line2); border-radius: 10px; background: var(--card); color: var(--ink2); }
+.sc-days a:hover { text-decoration: none; border-color: var(--accent); }
+.sc-days a b { font-size: 17px; color: var(--ink); } .sc-days a small { font-size: 11px; color: var(--muted); }
+.sc-days a.on { background: var(--accent); border-color: var(--accent); } .sc-days a.on b, .sc-days a.on small { color: #fff; }
+.sc-wsep { flex: none; width: 1px; background: var(--line2); margin: 4px 2px; }
+.sc-past { background: #fef3c7; color: #78350f; border-radius: 8px; padding: 8px 12px; font-size: 14px; }
+html[data-theme=dark] .sc-past { background: #422006; color: #fde68a; }
+.sc-since { font-weight: 600; }

@@ -8,6 +8,7 @@ on:
   schedule:
     - cron: "45 12 * * 1-5"   # 18:15 IST
     - cron: "30 16 * * 1-5"   # 22:00 IST (backup)
+    - cron: "15 1 * * 2-6"    # 06:45 IST next morning (backup: GitHub sometimes skips or delays scheduled runs)
   workflow_dispatch:
 
 permissions:

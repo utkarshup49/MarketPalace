@@ -30,7 +30,7 @@ import os
 import re
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import patterns as P  # noqa: E402
@@ -232,6 +232,10 @@ def main():
             failed.append(sym)
             continue
         cs = BM.to_candles(rows, "1d")
+        # GitHub can start a scheduled run hours late, even during market hours: never use today's forming candle.
+        ist = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
+        if ist.weekday() < 5 and (ist.hour, ist.minute) < (15, 50):
+            cs = [c for c in cs if c["t"] != ist.strftime("%Y-%m-%d")]
         if len(cs) < 250:
             print("skip", sym, "only", len(cs), "candles", file=sys.stderr)
             failed.append(sym)
