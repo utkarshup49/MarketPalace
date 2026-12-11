@@ -1,0 +1,44 @@
+# Live (provisional) screener while the NSE is open: every 30 minutes from 09:45 to 15:15 IST,
+# plus one run just after the 15:30 close. It runs scripts/build_screener.py --live, which builds
+# today's forming candle from hourly prices, and publishes the three JSON files on the
+# 'live-data' branch as a single commit (force-pushed, so the repository does not grow).
+# The page reads them from raw.githubusercontent.com. Final picks still come from screener-data.yml.
+# GitHub may start these runs late or skip some; the page shows when the live files were built.
+name: Screener live
+
+on:
+  schedule:
+    - cron: "15,45 4-9 * * 1-5"   # 09:45 to 15:15 IST
+    - cron: "5 10 * * 1-5"        # 15:35 IST, after the close
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: screener-live
+  cancel-in-progress: true
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install yfinance
+        run: pip install --quiet yfinance
+      - name: Scan every NSE stock on today's prices
+        run: python scripts/build_screener.py --live /tmp/live
+      - name: Publish on the live-data branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd /tmp/live
+          git init -q
+          git checkout -q -b live-data
+          git add .
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Live screener"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" live-data

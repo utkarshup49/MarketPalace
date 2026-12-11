@@ -88,7 +88,7 @@
   function setPref(k, v) { MP.store.update('screenerPrefs', {}, function (p) { p = p || {}; p[k] = v; return p; }); }
   function patName(pat, side) { return pat ? PR.evName({ p: pat.p, d: side }) : null; }
   function staleNote(asOf) {
-    if (isPast()) return '';
+    if (isPast() || VIEW.day === 'live') return '';
     const late = MP.progress.daysBetween(asOf, istToday());
     return late > 3 ? '<p class="fw-warn">The newest data is from <b>' + fmtDate(asOf) + '</b>, ' + late + ' days ago. The nightly update may have failed.</p>' : '';
   }
@@ -124,11 +124,23 @@
   /* ---------------- #picks ---------------- */
   function renderPicks(main, args) {
     VIEW.day = null;
-    if (args[0] && args[0].charAt(0) === '@') { VIEW.day = args[0].slice(1); args = args.slice(1); }
+    let explicit = false;
+    if (args[0] && args[0].charAt(0) === '@') { VIEW.day = args[0].slice(1); args = args.slice(1); explicit = true; }
     main.innerHTML = '<article class="topic sc"><div id="sc"></div></article>';
     const el = MP.ui.$('#sc', main);
     PR.loading(el, 'Loading today\'s picks…');
     if (args[0] === 'chart' && args[1]) return chartView(el, decodeURIComponent(args[1]));
+    /* While today's session is not final yet, the live (provisional) picks are the default view. */
+    if (!explicit) {
+      Promise.all([picks().catch(function () { return null; }), liveFile('picks').catch(function () { return null; })]).then(function () {
+        if (liveNewer()) VIEW.day = 'live';
+        route(el, args);
+      });
+      return;
+    }
+    route(el, args);
+  }
+  function route(el, args) {
     if (args[0] === 'x' && SECTIONS[args[1]]) {
       PR.loading(el, 'Loading the scanners…');
       Promise.all([viewScan(), viewPicks().catch(function () { return null; }), dayList()]).then(function (r) { if (PR.here(el)) scanView(el, r[0], r[1], args[1]); }).catch(function (e) { PR.fail(el, e); });
@@ -145,10 +157,10 @@
 
   function header(D, tf, side) {
     const built = /Z$/.test(D.built || '') ? new Date(D.built.replace('Z', ':00Z')).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '';
-    return topBar(side === 'track' ? 'track' : 'checklist') + '<h1>' + (isPast() ? 'Checklist picks of ' + fmtDate(D.asOf) + (tf === 'w' ? ' (weekly)' : '') : tf === 'w' ? 'This week\'s checklist picks' : 'Today\'s checklist picks') + '</h1>' +
+    return topBar(side === 'track' ? 'track' : 'checklist') + '<h1>' + (VIEW.day === 'live' ? 'Live checklist picks' + (tf === 'w' ? ' (weekly)' : '') + ' <span class="pill sc-livepill">provisional</span>' : isPast() || liveNewer() ? (liveNewer() ? 'Final checklist picks of ' : 'Checklist picks of ') + fmtDate(D.asOf) + (tf === 'w' ? ' (weekly)' : '') : tf === 'w' ? 'This week\'s checklist picks' : 'Today\'s checklist picks') + '</h1>' +
       '<p class="muted pintro">Every evening the screener runs the trade checklist on all ' + D.scanned.toLocaleString('en-IN') + ' NSE stocks it could download, on the ' +
       (tf === 'w' ? 'weekly' : 'daily') + ' chart. Only the ' + D.liquid.toLocaleString('en-IN') + ' liquid ones (price over ₹' + D.rules.minPrice + ', over ₹' + D.rules.minTurnoverCr + ' crore traded a day) can be picked. Each list shows the ' + D.rules.top + ' best scores with at least ' + D.rules.minScore + ' of 9 points.</p>' +
-      pastBanner() + '<div class="fw-head"><div><b>Data as of ' + fmtDate(D.asOf) + ' close</b><span class="muted">' + (built ? ' · updated ' + built : '') + '</span></div>' +
+      pastBanner() + liveBanner() + '<div class="fw-head"><div><b>Data as of ' + fmtDate(D.asOf) + (D.live ? ', ' + istTime(D.built) + ' (provisional)' : ' close') + '</b><span class="muted">' + (built ? ' · updated ' + built : '') + '</span></div>' +
       (tf === 'w' && !D.weekDone ? '<div class="small">This week\'s candle is still forming: it is final after Friday\'s close.</div>' : '') + '</div>' + staleNote(D.asOf) +
       '<div class="pbar sc-bar">' + seg('tf', isPast() ? [['d', 'Daily'], ['w', 'Weekly']] : [['d', 'Daily · today'], ['w', 'Weekly · this week']], tf) + seg('side', [['buy', 'Buy side'], ['sell', 'Sell side'], ['track', 'Track record']], side) + '</div>';
   }
@@ -338,7 +350,39 @@
 
   /* ---------------- past days (data/screener/days/) ---------------- */
   const VIEW = { day: null };   /* null = the latest run */
-  function link(path) { return '#picks/' + (VIEW.day ? '@' + VIEW.day + (path ? '/' : '') : '') + path; }
+  function link(path) {
+    const tok = VIEW.day === 'live' ? (liveNewer() ? '' : '@live') : VIEW.day ? '@' + VIEW.day : liveNewer() && MP.screenerPicks ? '@' + MP.screenerPicks.asOf : '';
+    return '#picks/' + (tok ? tok + (path ? '/' : '') : '') + path;
+  }
+  /* ---- live (provisional) files: live-data branch, written every 30 minutes while the market is open ---- */
+  const LIVE_BASE = 'https://raw.githubusercontent.com/utkarshup49/MarketPalace/live-data/';
+  const live = {};
+  function liveFile(name) {
+    if (!live[name]) {
+      live[name] = fetch(LIVE_BASE + name + '.json?t=' + Math.floor(Date.now() / 120000), { cache: 'no-store' }).then(function (r) {
+        if (!r.ok) throw new Error('No live screener yet (' + r.status + ').');
+        return r.json();
+      }).catch(function (e) { delete live[name]; throw e; });
+      live[name].then(function (j) { if (name === 'picks') MP.screenerLive = j; }, function () {});
+    }
+    return live[name];
+  }
+  /* Live picks for a session the evening run has not finalized yet. */
+  function liveNewer() { return !!(MP.screenerLive && MP.screenerPicks && MP.screenerLive.asOf > MP.screenerPicks.asOf); }
+  function istTime(iso) { return new Date(iso.replace('Z', ':00Z')).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }); }
+  function finalHref() {
+    const rest = location.hash.replace(/^#picks\/?/, '').replace(/^@[\w-]+\/?/, '');
+    return '#picks/@' + MP.screenerPicks.asOf + (rest ? '/' + rest : '');
+  }
+  function liveBanner() {
+    if (VIEW.day !== 'live' || !MP.screenerLive) return '';
+    const L = MP.screenerLive, built = new Date(L.built.replace('Z', ':00Z')), age = Math.round((Date.now() - built.getTime()) / 60000);
+    const ist = new Date(built.getTime() + 330 * 60000), closedAt = ist.getUTCHours() * 60 + ist.getUTCMinutes() >= 15 * 60 + 30;
+    return '<p class="sc-live">🔴 <b>Live, provisional.</b> Built from prices at <b>' + istTime(L.built) + '</b> (Yahoo, can lag about 15 minutes)' + (age > 50 && !closedAt ? ', ' + age + ' minutes ago: GitHub sometimes runs late' : '') + '. ' +
+      (closedAt ? 'The market has closed; these use the closing prices, and the <b>final picks</b> replace them after the evening run (about 6:30 PM).' :
+        'Today\'s candle is still forming, so these picks can change at every refresh (every 30 minutes) until the 3:30 PM close. The <b>final picks</b> come after the close (about 6:30 PM).') +
+      ' <a href="' + finalHref() + '">See the last final picks (' + fmtDate(MP.screenerPicks.asOf) + ')</a></p>';
+  }
   function dayList() {
     return loadFile2('data/screener/days/index.js', function () { return MP.screenerDayList; }).catch(function () { return []; });
   }
@@ -357,9 +401,10 @@
     }
     return loads2[src];
   }
-  function isPast() { return VIEW.day && MP.screenerPicks && VIEW.day !== MP.screenerPicks.asOf; }
+  function isPast() { return VIEW.day && VIEW.day !== 'live' && MP.screenerPicks && VIEW.day !== MP.screenerPicks.asOf; }
   /* Picks file shaped object for the day being viewed. */
   function viewPicks() {
+    if (VIEW.day === 'live') return Promise.all([picks(), liveFile('picks')]).then(function (r) { return Object.assign({}, r[0], r[1], { track: r[0].track, trackSum: r[0].trackSum, trackSince: r[0].trackSince }); });
     return picks().then(function (D) {
       if (!VIEW.day || VIEW.day === D.asOf) { VIEW.day = null; return D; }
       return Promise.all([loadDay(VIEW.day), stats().catch(function () { return null; })]).then(function (r) {
@@ -369,6 +414,7 @@
     });
   }
   function viewScan() {
+    if (VIEW.day === 'live') return liveFile('scan');
     return Promise.all([scan(), picks()]).then(function (r) {
       const S = r[0];
       if (!VIEW.day || VIEW.day === r[1].asOf) { VIEW.day = null; return S; }
@@ -382,18 +428,19 @@
   }
   function dayBar(cur) {
     const L = (MP.screenerDayList || []).slice().reverse();
-    if (L.length < 2 || cur === 'track' || cur === '') return '';
+    if ((L.length < 2 && !liveNewer()) || cur === 'track' || cur === '') return '';
     const latest = MP.screenerPicks ? MP.screenerPicks.asOf : L[0];
-    const sel = VIEW.day || latest;
+    const sel = VIEW.day || latest, ln = liveNewer();
     const path = function (d) {
-      const rest = location.hash.replace(/^#picks\/?/, '').replace(/^@[\d-]+\/?/, '');
-      return '#picks/' + (d === latest ? '' : '@' + d + (rest ? '/' : '')) + rest;
+      const rest = location.hash.replace(/^#picks\/?/, '').replace(/^@[\w-]+\/?/, '');
+      const tok = d === 'live' ? (ln ? '' : '@live') : d === latest && !ln ? '' : '@' + d;
+      return '#picks/' + (tok ? tok + (rest ? '/' : '') : '') + rest;
     };
     let lastWeek = null;
-    return '<div class="sc-days" role="tablist" aria-label="Day">' + L.map(function (d) {
+    return '<div class="sc-days" role="tablist" aria-label="Day">' + (ln ? '<a href="' + path('live') + '" class="sc-livechip' + (sel === 'live' ? ' on' : '') + '"><small>🔴 Live</small><b>' + new Date(MP.screenerLive.asOf + 'T00:00:00Z').getUTCDate() + '</b><small>' + istTime(MP.screenerLive.built) + '</small></a><span class="sc-wsep"></span>' : '') + L.map(function (d) {
       const dt = new Date(d + 'T00:00:00Z'), wk = Math.floor((dt.getTime() / 86400000 + 3) / 7);
       const sep = lastWeek != null && wk !== lastWeek ? '<span class="sc-wsep"></span>' : ''; lastWeek = wk;
-      return sep + '<a href="' + path(d) + '" class="' + (d === sel ? 'on' : '') + '"><small>' + dt.toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' }) + '</small><b>' + dt.getUTCDate() + '</b><small>' + (d === latest ? 'Latest' : dt.toLocaleDateString('en-IN', { month: 'short', timeZone: 'UTC' })) + '</small></a>';
+      return sep + '<a href="' + path(d) + '" class="' + (d === sel ? 'on' : '') + '"><small>' + dt.toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' }) + '</small><b>' + dt.getUTCDate() + '</b><small>' + (d === latest ? (ln ? 'Final' : 'Latest') : dt.toLocaleDateString('en-IN', { month: 'short', timeZone: 'UTC' })) + '</small></a>';
     }).join('') + '</div>';
   }
   function pastBanner() {
@@ -472,8 +519,8 @@
     const open = {};
     function draw() {
       const rows = S.rows.filter(function (r) { return r.tier <= +tier; });
-      let h = topBar(sec) + '<h1>' + X.icon + ' ' + X.name + '</h1><p class="muted pintro">' + X.intro + '</p>' + pastBanner() +
-        '<div class="fw-head"><div><b>Data as of ' + fmtDate(S.asOf) + ' close</b><span class="muted"> · ' + (isPast() ? S.rows.length.toLocaleString('en-IN') + ' stocks in these lists that day' : S.rows.length.toLocaleString('en-IN') + ' liquid NSE stocks scanned') + '</span></div>' +
+      let h = topBar(sec) + '<h1>' + X.icon + ' ' + X.name + '</h1><p class="muted pintro">' + X.intro + '</p>' + pastBanner() + liveBanner() +
+        '<div class="fw-head"><div><b>Data as of ' + fmtDate(S.asOf) + (S.live ? ', ' + istTime(S.built) + ' (provisional)' : ' close') + '</b><span class="muted"> · ' + (isPast() ? S.rows.length.toLocaleString('en-IN') + ' stocks in these lists that day' : S.rows.length.toLocaleString('en-IN') + ' liquid NSE stocks scanned') + '</span></div>' +
         (X.weekNote && !S.weekDone ? '<div class="small">This week\'s candle is still forming: weekly signals are final after Friday\'s close.</div>' : '') + '</div>' + staleNote(S.asOf) +
         '<div class="pbar">' + seg('tier', TIERS, tier) + '</div>' +
         '<nav class="sc-jump">' + X.lists.map(function (L) { const n = rows.filter(L.f).length; return '<a href="#" data-jump="' + L.id + '">' + esc(L.name) + ' <b>' + n + '</b></a>'; }).join('') + '</nav>';

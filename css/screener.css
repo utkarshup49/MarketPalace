@@ -86,3 +86,8 @@ html[data-theme=dark] .sc-pri i { background: #1e40af; } html[data-theme=dark] .
 .sc-past { background: #fef3c7; color: #78350f; border-radius: 8px; padding: 8px 12px; font-size: 14px; }
 html[data-theme=dark] .sc-past { background: #422006; color: #fde68a; }
 .sc-since { font-weight: 600; }
+/* live (provisional) */
+.sc-live { background: #fee2e2; color: #7f1d1d; border-radius: 8px; padding: 8px 12px; font-size: 14px; }
+html[data-theme=dark] .sc-live { background: #450a0a; color: #fecaca; }
+.sc-days a.sc-livechip { border-color: #ef4444; } .sc-days a.sc-livechip.on { background: #dc2626; border-color: #dc2626; }
+.sc-livepill { background: #fee2e2; color: #991b1b; font-size: 13px; vertical-align: middle; }

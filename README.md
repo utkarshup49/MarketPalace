@@ -141,6 +141,10 @@ Calls are saved in the `forward` store doc and synced per call.
   signals, each list sorted by a 0-100 priority (how many signs of strength or weakness line up).
 - **Past days**: each run also saves `data/screener/days/<date>.js` (that evening's picks and scanner lists);
   the last 23 trading days (about a month) are kept and shown in a date bar, with each stock's move since.
+- **Live (provisional)**: `.github/workflows/screener-live.yml` runs `build_screener.py --live` every 30 minutes
+  while the market is open (today's candle rebuilt from hourly prices) and force-pushes three JSON files to the
+  `live-data` branch; the page reads them from raw.githubusercontent.com and shows them, marked provisional,
+  until the evening run makes the day final.
 - **Track record**: each pick is graded on the candles after it (target or stop first, in R).
 
 Charts and "Replay the run-up" load live candles through the price proxy; each pick also opens the

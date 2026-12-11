@@ -76,7 +76,7 @@ def load_symbols():
     return [(r[0], r[1], r[2]) for r in rows]
 
 
-def download_all(tickers, cache, start=None, end=None, name="daily", splits=None, period=None):
+def download_all(tickers, cache, start=None, end=None, name="daily", splits=None, period=None, interval="1d"):
     """{yahoo ticker: [(date str, o, h, l, c, v), ...]} of daily candles from `start` (default ANCHOR).
     If `splits` is a dict, it is filled with {ticker: [(date str, ratio), ...]} (splits and bonus issues)."""
     start = None if period else (start or ANCHOR)
@@ -93,7 +93,7 @@ def download_all(tickers, cache, start=None, end=None, name="daily", splits=None
         part = tickers[b:b + BATCH]
         for attempt in range(3):
             try:
-                df = yf.download(part, start=start, end=end, period=period, interval="1d", auto_adjust=False, group_by="ticker",
+                df = yf.download(part, start=start, end=end, period=period, interval=interval, auto_adjust=False, group_by="ticker",
                                  actions=True, threads=True, progress=False)
                 break
             except Exception as ex:  # rate limit: wait and retry
@@ -112,7 +112,7 @@ def download_all(tickers, cache, start=None, end=None, name="daily", splits=None
                 if any(x != x for x in (o, h, l, c)) or c <= 0:
                     continue
                 h2, l2 = max(h, o, c), min(l, o, c)
-                rows.append((ts.strftime("%Y-%m-%d"), float(o), float(h2), float(l2), float(c), float(v if v == v else 0)))
+                rows.append((ts.strftime("%Y-%m-%d" if interval == "1d" else "%Y-%m-%d %H:%M"), float(o), float(h2), float(l2), float(c), float(v if v == v else 0)))
             if rows:
                 out[t] = rows
             if "Stock Splits" in d:
@@ -420,7 +420,7 @@ def chart_pattern(sym, cs, side):
 ATH_FILE = os.path.join(OUT, "ath.json")
 
 
-def load_ath(series, splits, as_of, cache):
+def load_ath(series, splits, as_of, cache, save=True):
     """Highest high BEFORE ANCHOR for each stock (the daily download starts at ANCHOR).
     Kept in data/screener/ath.json as {sym: [high, date of that high, day it was measured]}, so only
     new symbols need the long download. Prices are in the terms of the day measured: a later split
@@ -451,6 +451,8 @@ def load_ath(series, splits, as_of, cache):
             if d > v[2]:
                 f *= r
         out[sym] = (v[0] / f, v[1])
+    if not save:
+        return out
     with open(ATH_FILE, "w") as fh:
         json.dump(doc, fh, separators=(",", ":"), sort_keys=True)
         fh.write("\n")
@@ -779,11 +781,30 @@ def add_history(hist, picks, as_of):
     return dedupe(hist)
 
 
+def write_live(out, series, as_of, ist, scan, rows, idx, data):
+    """Provisional picks while the market is open: plain JSON (the page fetches it from the live-data branch)."""
+    picks = make_picks(series, as_of)
+    built = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
+    open_now = ist.weekday() < 5 and (9, 15) <= (ist.hour, ist.minute) < (15, 30)
+    meta = {"asOf": as_of, "built": built, "live": True, "closed": as_of < ist.strftime("%Y-%m-%d") or not open_now and (ist.hour, ist.minute) >= (15, 30),
+            "weekDone": False, "scanned": len(series), "liquid": sum(1 for v in series.values() if liquid(v[2], as_of)),
+            "rules": {"minScore": MIN_SCORE, "minPrice": MIN_PRICE, "minTurnoverCr": MIN_TURNOVER / 1e7, "top": TOP}}
+    os.makedirs(out, exist_ok=True)
+    for name, obj in (("picks", dict(meta, d=picks["d"], w=picks["w"])),
+                      ("scan", {"asOf": as_of, "built": built, "live": True, "weekDone": False, "rows": scan}),
+                      ("stats", {"asOf": as_of, "built": built, "live": True, "cols": STAT_COLS, "rows": rows, "indices": idx})):
+        with open(os.path.join(out, name + ".json"), "w") as fh:
+            json.dump(obj, fh, separators=(",", ":"), ensure_ascii=False)
+    print("live picks for", as_of, "at", ist.strftime("%H:%M IST"), file=sys.stderr)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cache")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--backfill", type=int, help="also pick on the N sessions before the last one (fills the track record)")
+    ap.add_argument("--live", metavar="DIR", help="during market hours: provisional picks on today's forming candle, written as JSON to DIR "
+                    "(published on the live-data branch by screener-live.yml); nothing in data/screener changes")
     args = ap.parse_args()
 
     syms = load_symbols()
@@ -799,12 +820,28 @@ def main():
         have = {r[0]: r for r in data.get(t, [])}
         have.update({r[0]: r for r in rows})
         data[t] = sorted(have.values())
+    if args.live:
+        # Daily bars mid-session are patchy on Yahoo (yesterday often missing for most stocks).
+        # Rebuild the last few sessions from hourly bars, which are complete up to the current hour.
+        hourly = download_all(tickers, args.cache, name="hourly", period="5d", interval="60m")
+        for t, hrs in hourly.items():
+            days = {}
+            for r in hrs:
+                d = r[0][:10]
+                if d not in days:
+                    days[d] = [d, r[1], r[2], r[3], r[4], r[5]]
+                else:
+                    x = days[d]
+                    x[2], x[3], x[4], x[5] = max(x[2], r[2]), min(x[3], r[3]), r[4], x[5] + r[5]
+            have = {r[0]: r for r in data.get(t, [])}
+            have.update({d: tuple(x) for d, x in days.items()})
+            data[t] = sorted(have.values())
     print("got %d of %d" % (len(data), len(tickers)), file=sys.stderr)
 
     # GitHub can start a scheduled run hours late, even during market hours. A candle for today
     # before the close is still forming: leave it out so picks are only ever made on closed candles.
     ist = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
-    if ist.weekday() < 5 and (ist.hour, ist.minute) < (15, 50):
+    if ist.weekday() < 5 and (ist.hour, ist.minute) < (15, 50) and not args.live:
         today = ist.strftime("%Y-%m-%d")
         data = {t: [r for r in rows if r[0] != today] for t, rows in data.items()}
         print("market still open (%s IST): ignoring today's forming candle" % ist.strftime("%H:%M"), file=sys.stderr)
@@ -823,7 +860,7 @@ def main():
         sys.exit("Yahoo has %s for only %d of %d stocks; not writing anything (a later run will)." % (max(newer), lasts.count(max(newer)), len(lasts)))
 
     # ---- scanners: every liquid stock's facts (all-time high, 52 weeks, momentum, weekly chart)
-    ath = load_ath(series, splits, as_of, args.cache)
+    ath = load_ath(series, splits, as_of, args.cache, save=not args.live)
     nifty = {r[0]: r[4] for r in data.get("^NSEI", [])}
     scan = make_scan(series, as_of, ath, nifty)
     print("scanners: %d stocks, %d at an all-time high" % (len(scan), sum(1 for f in scan if f.get("athNew"))), file=sys.stderr)
@@ -844,6 +881,9 @@ def main():
     # ---- picks (and, once, earlier sessions for the track record: --backfill N)
     last_day = date.fromisoformat(as_of)
     week_done = last_day.weekday() == 4  # Friday; a Friday holiday leaves it "forming" until Monday's run
+    if args.live:
+        write_live(args.live, series, as_of, ist, scan, rows, idx, data)
+        return
     os.makedirs(OUT, exist_ok=True)
     hpath = os.path.join(OUT, "history.json")
     hist = json.load(open(hpath)) if os.path.exists(hpath) else []
