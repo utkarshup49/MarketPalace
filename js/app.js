@@ -105,7 +105,7 @@
       (t.diagrams || []).forEach(function (d, i) {
         h += '<figure class="fig"><figcaption><b>' + esc(d.title) + '</b>' +
           '<button class="chip" data-act="testme" data-i="' + i + '">Hide the labels and test me</button></figcaption>' +
-          '<div class="svgwrap">' + svg(d.spec()) + '</div><p class="cap testcap" hidden>Labels hidden. Find the pattern, where the stop loss goes and what confirms it, then show the labels to check.</p></figure>';
+          '<div class="svgwrap zoomable">' + svg(d.spec()) + '</div><p class="cap testcap" hidden>Labels hidden. Find the pattern, where the stop loss goes and what confirms it, then show the labels to check.</p></figure>';
       });
     } else if (s.section) {
       h += list(s.section.list, s.section.ordered);
@@ -152,7 +152,7 @@
       html += '<figure class="fig ex"><figcaption><b>' + esc(e.symbol) + '</b> · ' + esc(e.exchange) + ' · ' + esc(e.timeframe) + ' · ' + (e.startDate ? esc(e.startDate) + ' to ' : '') + esc(e.date) +
         '<span class="badge ' + (e.verified ? 'ok' : 'warn') + '">' + (e.verified ? 'Checked' : 'Auto-found, unchecked') + '</span>' +
         (e.kind && e.kind !== 'textbook' ? '<span class="badge info">' + esc(e.kind) + '</span>' : '') + '</figcaption>' +
-        svg(spec) +
+        '<div class="zoomable">' + svg(spec) + '</div>' +
         '<p class="cap">' + esc(e.note || '') + ' <a href="' + tv + '" target="_blank" rel="noopener">Open on TradingView</a></p></figure>';
     });
     return html + '</div>' + (ex.length > 3 ? '</details>' : '');
@@ -483,11 +483,6 @@
     }).join('') : '<p class="muted">Finish a topic and tick "I revised this today" to start its revision clock: 1, 3, 7, then every 15 days.</p>') + '</section>';
     h += '</div>';
 
-    h += '<h2>Badges <span class="count">' + (d.badges || []).length + '/' + BADGES.length + '</span></h2><div class="badges">' + BADGES.map(function (b) {
-      const got = (d.badges || []).indexOf(b.id) >= 0;
-      return '<div class="bdg' + (got ? ' got' : '') + '"><div class="medal">' + (got ? '★' : '?') + '</div><b>' + esc(b.name) + '</b><span>' + esc(b.how) + '</span></div>';
-    }).join('') + '</div>';
-
     GROUPS.forEach(function (g) {
       const items = MP.topics.filter(function (t) { return t.group === g.id; });
       h += '<h2>' + g.name + '</h2><div class="cards">' + items.map(function (t) {
@@ -498,6 +493,11 @@
           '<small>' + (s.count ? revLine(t.id) : done ? done + '/' + steps.length + ' steps' : 'Not started') + '</small></a>';
       }).join('') + '</div>';
     });
+    h += '<h2>Badges <span class="count">' + (d.badges || []).length + '/' + BADGES.length + '</span></h2><div class="badges">' + BADGES.map(function (b) {
+      const got = (d.badges || []).indexOf(b.id) >= 0;
+      return '<div class="bdg' + (got ? ' got' : '') + '"><div class="medal">' + (got ? '★' : '?') + '</div><b>' + esc(b.name) + '</b><span>' + esc(b.how) + '</span></div>';
+    }).join('') + '</div>';
+
     h += '<div class="legend"><b>How it works</b><ul>' +
       '<li>Any topic, any order. Nothing is locked.</li>' +
       '<li>Stars: one for ticking every step, one for perfect quiz and drill scores, one for revising the topic 3 times.</li>' +

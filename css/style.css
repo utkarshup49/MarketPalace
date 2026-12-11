@@ -314,10 +314,28 @@ pre, table { max-width:100%; }
   .spaces a { padding:4px 6px; font-size:12px; }
   .xp { padding:3px; }
 }
-/* Phones: no page pinch-zoom or double-tap zoom (charts with their own
-   pan/zoom set touch-action:none and still get every gesture). Inputs at
-   16px so iPhone does not zoom in when a field is tapped. */
-html { touch-action:pan-x pan-y; }
+/* Pinch-zoom IN is allowed (2026-12-11); zoom-out stops at the default fit
+   (viewport minimum-scale=1, and overflow-x:clip keeps the page as wide as
+   the screen). manipulation = pan + pinch, no double-tap zoom. Charts with
+   their own pan/zoom set touch-action:none and still get every gesture.
+   Inputs at 16px so iPhone does not zoom in when a field is tapped. */
+html { touch-action:manipulation; }
 @media (max-width:860px) { input, select, textarea { font-size:16px !important; } }
 a.btn { display:inline-flex; align-items:center; text-decoration:none; } a.btn:hover { text-decoration:none; }
 html[data-theme=dark] .chapnav .cn-next { color:#0b1220; } html[data-theme=dark] .chapnav .cn-next small { color:rgba(11,18,32,.75); }
+
+/* ---- tap to enlarge (js/zoom.js) ---- */
+.zoomable { position:relative; cursor:zoom-in; }
+.zoomable::after { content:'⤢'; position:absolute; top:4px; right:4px; width:26px; height:26px; border-radius:7px; display:flex; align-items:center; justify-content:center; font-size:15px; background:var(--card); border:1px solid var(--line); color:var(--ink2); opacity:.85; pointer-events:none; }
+.zbox { position:fixed; inset:0; z-index:100000; background:#0b111c; isolation:isolate; display:flex; flex-direction:column; }
+.zbox .zbar { display:flex; align-items:center; gap:8px; padding:10px 12px; padding-top:max(10px, env(safe-area-inset-top)); color:#e8edf5; }
+.zbox .zbar .zt { flex:1; min-width:0; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.zbox .zbar button { flex:none; min-width:40px; height:40px; border-radius:10px; border:1px solid rgba(255,255,255,.25); background:rgba(255,255,255,.08); color:#fff; font-size:18px; cursor:pointer; }
+.zbox .zbar .zreset { font-size:13px; padding:0 10px; }
+.zbox .zstage { position:relative; flex:1; overflow:hidden; touch-action:none; display:flex; align-items:center; justify-content:center; cursor:grab; }
+.zbox .zstage.drag { cursor:grabbing; }
+.zbox .zinner { background:var(--card); border-radius:8px; padding:8px; transform-origin:0 0; will-change:transform; width:min(96vw, 1400px); }
+.zbox .zinner svg { display:block; width:100%; height:auto; max-width:none; }
+.zbox .zhint { text-align:center; color:#aab4c3; font-size:12.5px; padding:6px 10px max(10px, env(safe-area-inset-bottom)); }
+body.zoom-open { overflow:hidden; }
+.zbox[hidden] { display:none; }
