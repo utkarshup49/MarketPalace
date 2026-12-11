@@ -123,3 +123,7 @@ html[data-theme=dark] .rtag i { background:#172554; color:#bfdbfe; }
 .kvd summary { list-style:none; cursor:pointer; } .kvd summary::-webkit-details-marker { display:none; }
 .kvd .kv.sub { font-size:13px; padding:3px 0 3px 12px; color:var(--muted); border-bottom:0; }
 @media (max-width:760px) { .qrange { grid-template-columns:1fr; gap:2px; } .qpx { font-size:24px; } .sizer input { width:70px; } }
+/* trade report (copy box) */
+.tp textarea.report { width: 100%; min-height: 420px; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; resize: vertical; padding: 10px 12px; border: 1.5px solid var(--line2); border-radius: 10px; background: var(--soft2); color: var(--ink); box-sizing: border-box; }
+.tp textarea.report:focus { outline: none; border-color: var(--accent); }
+@media (max-width: 600px) { .tp textarea.report { font-size: 16px; min-height: 520px; } }

@@ -153,7 +153,7 @@ MP.tr = MP.tr || {};
     else p.margin += R.margin(o.inst, o.prod, q, px, { lev: o.lev, marginPct: o.mpct });
     s.cash -= ch; s.charges += ch; s.realized -= ch;
     tr.inQ += q; tr.inV += q * px; tr.maxQ = Math.max(tr.maxQ, Math.abs(p.qty)); tr.charges += ch;
-    tr.fills.push({ t: e.t, side: side, qty: q, px: px, src: x.src || 'you', ch: ch });
+    tr.fills.push({ t: e.t, side: side, qty: q, px: px, src: x.src || 'you', ch: ch, oid: o.oid });
     led(s, e, (side > 0 ? 'Buy ' : 'Sell ') + fmtQ(q) + ' ' + R.label(o.inst) + ' @ ' + px, p.cls === 'paid' ? -q * px - ch : -ch, { charges: ch });
     point(s, e.t);
   }
@@ -169,7 +169,7 @@ MP.tr = MP.tr || {};
     s.cash -= ch; s.charges += ch; s.realized += pnl - ch;
     if (tr) {
       tr.outQ += q; tr.outV += q * px; tr.gross += pnl; tr.charges += ch;
-      tr.fills.push({ t: e.t, side: side, qty: q, px: px, src: x.src || 'you', ch: ch });
+      tr.fills.push({ t: e.t, side: side, qty: q, px: px, src: x.src || 'you', ch: ch, oid: o.oid });
     }
     led(s, e, (x.src === 'sq' ? 'Auto square-off: ' : x.src === 'liq' ? 'LIQUIDATED: ' : x.src === 'exp' ? 'Expiry settlement: ' : '') +
       (side > 0 ? 'Buy ' : 'Sell ') + fmtQ(q) + ' ' + R.label(o.inst) + ' @ ' + R.round2(px), (p.cls === 'paid' ? q * px : pnl) - ch, { charges: ch, pnl: R.round2(pnl) });

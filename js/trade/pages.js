@@ -5,12 +5,82 @@
   const U = function () { return MP.tr.ui; };
 
   /* ---------- one trade ---------- */
+  /* ---------- trade report (the user's blueprint), plain text to copy ---------- */
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function istDay(ts) { const p = R.istParts(ts); return p.d + ' ' + MON[p.mo] + ' ' + p.y; }
+  function istTime(ts) { const p = R.istParts(ts); return String(Math.floor(p.min / 60)).padStart(2, '0') + ':' + String(p.min % 60).padStart(2, '0'); }
+  function num(v) { if (v == null || !isFinite(v)) return ''; const a = Math.abs(v); return (Math.round(v * (a >= 100 ? 100 : a >= 1 ? 100 : 1e6)) / (a >= 100 ? 100 : a >= 1 ? 100 : 1e6)).toLocaleString('en-US', { maximumFractionDigits: a >= 1 ? 2 : 6 }); }
+  function signed(v) { return v == null || !isFinite(v) ? '' : (v > 0 ? '+' : v < 0 ? '−' : '') + num(Math.abs(v)); }
+  function report(t, s, acct, isOpen, f) {
+    const u = U(), k = acct.kind, inst = t.inst;
+    const m = function (v) { return v == null || !isFinite(v) ? '' : u.money(v, k).replace('−', '-'); };
+    const sm = function (v) { return v == null || !isFinite(v) ? '' : (v > 0 ? '+' : '') + m(v); };
+    const all = s ? s.trades.concat(Object.keys(s.open).map(function (pk) { return s.open[pk]; })).sort(function (a, b) { return a.opened - b.opened; }) : [];
+    const no = all.findIndex(function (x) { return x.id === t.id; }) + 1;
+    const ords = s ? s.orders : {};
+    const first = t.fills[0] || {};
+    const ot = first.oid && ords[first.oid] ? ords[first.oid].ot : null;
+    const otName = { MKT: 'Market', LMT: 'Limit', SL: 'Stop (SL)', SLM: 'Stop (SL-M)' }[ot] || '';
+    const entry = t.entry || (t.inQ ? t.inV / t.inQ : first.px);
+    const q = t.maxQ || t.inQ;
+    const coins = inst.m === 'CRYPTO' || inst.m === 'PERP';
+    const qtyTxt = inst.lot > 1 ? (q / inst.lot) + ' lot' + (q / inst.lot === 1 ? '' : 's') + ' × ' + inst.lot + ' = ' + u.qty(q) : u.qty(q) + (coins ? ' ' + (inst.und || inst.sym.replace(/USDT$/, '')) : inst.type === 'EQ' ? ' shares' : '');
+    const away = function (lvl) {
+      if (!lvl || !entry) return '';
+      const d = Math.abs(lvl - entry);
+      return num(lvl) + ' (' + num(d) + ' points, ' + (d / entry * 100).toFixed(2) + '% away)';
+    };
+    const risk = t.stop && entry ? Math.abs(entry - t.stop) * q : null;
+    const reward = t.tgt && entry ? Math.abs(t.tgt - entry) * q : null;
+    let exitReason = '';
+    if (!isOpen) {
+      const lf = t.fills[t.fills.length - 1] || {}, lo = lf.oid && ords[lf.oid];
+      if (t.exitBy === 'trigger') exitReason = lo && (lo.ot === 'SL' || lo.ot === 'SLM') ? 'Stop' : lo && lo.ot === 'LMT' && t.tgt ? 'Target' : 'Pending order filled';
+      else exitReason = { you: 'Manual', sq: 'Square-off (broker auto)', liq: 'Liquidation', exp: 'Expiry' }[t.exitBy] || '';
+    }
+    const tags = f.mistakes || [];
+    const broke = tags.filter(function (x) { return x !== 'Followed my plan'; });
+    const rules = broke.length ? 'N: ' + broke.join(', ') : tags.length ? 'Y' : '';
+    const pts = !isOpen && entry ? (t.exit - entry) * t.side : null;
+    const why = f.why || t.why || '';
+    const after = [f.exit, f.lesson ? 'Lesson: ' + f.lesson : ''].filter(Boolean).join(' ');
+    const L = [
+      'Trade #: ' + (no ? no + ' (' + acct.name + ')' : ''),
+      'Date: ' + istDay(t.opened),
+      'Entry time (IST): ' + istTime(t.opened),
+      'Market + instrument: ' + R.MARKETS[inst.m] + ', ' + R.label(inst) + (inst.m === 'PERP' ? ' (' + t.lev + 'x)' : '') + (t.prod && (inst.m === 'NSE' || inst.m === 'NFO' || inst.m === 'MCX') ? ' [' + u.prodName(inst.m, t.prod) + ']' : ''),
+      'Long or short: ' + (t.side > 0 ? 'Long' : 'Short'),
+      'Order type: ' + otName,
+      'Entry price: ' + num(entry),
+      'Quantity: ' + qtyTxt,
+      'Stop loss: ' + away(t.stop),
+      'Take profit: ' + away(t.tgt),
+      'Planned risk: ' + m(risk),
+      'Planned reward: ' + m(reward) + (risk && reward ? ' → R:R = 1:' + (reward / risk).toFixed(2) : ''),
+      'Exit price + time: ' + (isOpen ? '' : num(t.exit) + ' at ' + istTime(t.closed) + ' IST' + (R.istDate(t.closed) !== R.istDate(t.opened) ? ' on ' + istDay(t.closed) : '')),
+      'Exit reason: ' + exitReason,
+      'P&L (±): ' + (isOpen ? '' : signed(pts) + ' points, ' + sm(t.net) + ' net (gross ' + sm(t.gross) + ', charges ' + m(t.charges) + (t.funding ? ', funding ' + sm(t.funding) : '') + ')' + (t.R != null && isFinite(t.R) ? ', ' + u.rr(t.R) : '')),
+      'Rules followed? Y/N: ' + rules,
+      '',
+      'Why I took it (written BEFORE entry):',
+      why ? why : '- Setup: \n- Context: \n- What would prove me wrong: ',
+      '',
+      'After: ' + after
+    ];
+    return L.join('\n');
+  }
+  function copyText(ta) {
+    const done = function () { U().toast('Copied'); };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(ta.value).then(done, fallback); else fallback();
+    function fallback() { ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length); try { document.execCommand('copy'); done(); } catch (e) { U().toast('Select the text and copy it'); } }
+  }
+
   MP.tr.tradePage = function (main, tid) {
     const u = U(), esc = u.esc;
-    let found = null, acct = null, isOpen = false;
+    let found = null, acct = null, isOpen = false, st0 = null;
     u.states().forEach(function (s) {
-      s.trades.forEach(function (t) { if (t.id === tid) { found = t; acct = s.acct; } });
-      Object.keys(s.open).forEach(function (pk) { if (s.open[pk].id === tid) { found = s.open[pk]; acct = s.acct; isOpen = true; } });
+      s.trades.forEach(function (t) { if (t.id === tid) { found = t; acct = s.acct; st0 = s; } });
+      Object.keys(s.open).forEach(function (pk) { if (s.open[pk].id === tid) { found = s.open[pk]; acct = s.acct; isOpen = true; st0 = s; } });
     });
     if (!found) { main.innerHTML = '<div class="tp"><p>Trade not found. <a href="#journal">Journal</a></p></div>'; return; }
     const t = u.withNote(found, acct), n = t.note, k = acct.kind;
@@ -33,15 +103,43 @@
       '<p style="margin:12px 0 6px;font-size:13.5px">Tags</p><div class="tags">' + MISTAKES.map(function (m) { return '<label><input type="checkbox" data-tag="' + esc(m) + '"' + ((n.mistakes || []).indexOf(m) >= 0 ? ' checked' : '') + '> ' + esc(m) + '</label>'; }).join('') + '</div>' +
       '<p style="margin:12px 0 4px;font-size:13.5px">How well did I follow my plan?</p><div class="stars5">' + [1, 2, 3, 4, 5].map(function (i) { return '<button data-star="' + i + '" class="' + ((n.rating || 0) >= i ? 'on' : '') + '" aria-label="' + i + ' of 5">★</button>'; }).join('') + '</div>' +
       '<label class="f" style="margin-top:10px">Lesson for next time<textarea id="j-lesson">' + esc(n.lesson || '') + '</textarea></label>' +
-      '<div class="btnrow"><button class="tbtn pri" id="j-save">Save journal</button></div></div></div>';
+      '<div class="btnrow"><button class="tbtn pri" id="j-save">Save journal</button></div></div>' +
+      '<h2>Trade report</h2><p class="sub" style="margin-top:-4px">Filled from this trade and your journal. Type anywhere in it, it saves on its own. <span id="j-rstate">' + (n.report ? 'You have edited this report.' : '') + '</span></p>' +
+      '<div class="form"><textarea id="j-report" class="report" spellcheck="false" rows="24"></textarea>' +
+      '<div class="btnrow"><button class="tbtn pri" id="j-copy">Copy all</button><button class="tbtn" id="j-refill">Refill from trade data</button></div></div></div>';
     main.innerHTML = h;
+    const rep = u.$('#j-report', main);
+    let edited = !!n.report, refillArm = false, saveT = null;
+    const formNote = function () {
+      return { why: u.$('#j-why', main).value.trim(), exit: u.$('#j-exit', main).value.trim(), lesson: u.$('#j-lesson', main).value.trim(),
+        mistakes: u.$$('[data-tag]', main).filter(function (c) { return c.checked; }).map(function (c) { return c.dataset.tag; }) };
+    };
+    const fill = function () { rep.value = report(t, st0, acct, isOpen, formNote()); };
+    if (edited) rep.value = n.report; else fill();
+    rep.oninput = function () {
+      edited = true; u.$('#j-rstate', main).textContent = 'You have edited this report.';
+      clearTimeout(saveT);
+      saveT = setTimeout(function () { D.saveNote(tid, Object.assign({}, D.note(tid), { report: rep.value })); }, 500);
+    };
+    main.oninput = function (e) { if (e.target !== rep && !edited) fill(); };
+    main.onchange = function (e) { if (e.target.dataset && e.target.dataset.tag != null && !edited) fill(); };
     let rating = n.rating || 0;
     main.onclick = function (e) {
       const st = e.target.closest('[data-star]');
       if (st) { rating = +st.dataset.star; u.$$('[data-star]', main).forEach(function (b) { b.classList.toggle('on', +b.dataset.star <= rating); }); }
+      if (e.target.id === 'j-copy') { copyText(rep); return; }
+      if (e.target.id === 'j-refill') {
+        if (edited && !refillArm) { refillArm = true; e.target.textContent = 'Tap again to replace your edits'; setTimeout(function () { refillArm = false; e.target.textContent = 'Refill from trade data'; }, 4000); return; }
+        refillArm = false; e.target.textContent = 'Refill from trade data';
+        edited = false; fill(); u.$('#j-rstate', main).textContent = '';
+        const cur = Object.assign({}, D.note(tid)); delete cur.report; D.saveNote(tid, cur);
+        u.toast('Report refilled'); return;
+      }
       if (e.target.id === 'j-save') {
-        D.saveNote(tid, { strat: u.$('#j-strat', main).value.trim(), why: u.$('#j-why', main).value.trim(), exit: u.$('#j-exit', main).value.trim(), lesson: u.$('#j-lesson', main).value.trim(), rating: rating,
+        clearTimeout(saveT);
+        D.saveNote(tid, { report: edited ? rep.value : undefined, strat: u.$('#j-strat', main).value.trim(), why: u.$('#j-why', main).value.trim(), exit: u.$('#j-exit', main).value.trim(), lesson: u.$('#j-lesson', main).value.trim(), rating: rating,
           mistakes: u.$$('[data-tag]', main).filter(function (c) { return c.checked; }).map(function (c) { return c.dataset.tag; }) });
+        if (!edited) fill();
         u.toast('Journal saved');
       }
     };
