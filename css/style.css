@@ -38,7 +38,18 @@ h3 { font-size:16px; margin:0 0 6px; }
 .ex-grid.wide { grid-template-columns:1fr; }
 .empty { background:var(--card); border:2px dashed var(--line2); border-radius:10px; padding:16px; color:var(--ink2); }
 .sources { margin-top:30px; font-size:14px; } .sources ul { padding-left:20px; }
-.pager { display:flex; justify-content:space-between; margin-top:30px; padding-top:14px; border-top:1px solid var(--line); }
+.chapnav { display:grid; grid-template-columns:1fr auto 1fr; gap:10px; margin:30px 0 8px; align-items:stretch; }
+.chapnav a { display:flex; flex-direction:column; justify-content:center; gap:2px; min-height:56px; padding:10px 14px; border-radius:12px; border:1.5px solid var(--line2); background:var(--card); color:var(--ink); text-decoration:none; }
+.chapnav a:hover { border-color:var(--accent); text-decoration:none; }
+.chapnav small { font-size:12.5px; color:var(--muted); font-weight:600; } .chapnav b { font-size:15px; line-height:1.25; }
+.chapnav .cn-next { text-align:right; background:var(--accent); border-color:var(--accent); color:#fff; } .chapnav .cn-next small { color:rgba(255,255,255,.85); }
+.chapnav .cn-home { text-align:center; background:var(--soft); }
+.chapnav.slim { margin:12px 0 14px; } .chapnav.slim a { min-height:44px; padding:6px 12px; border-radius:10px; } .chapnav.slim b { font-size:14px; }
+@media (max-width: 600px) {
+  .chapnav { grid-template-columns:1fr 1fr; grid-template-areas:"prev next" "home home"; }
+  .chapnav .cn-prev { grid-area:prev; } .chapnav .cn-next { grid-area:next; } .chapnav .cn-home { grid-area:home; }
+  .chapnav.slim .cn-home { min-height:38px; flex-direction:row; gap:6px; align-items:center; } .chapnav.slim .cn-home small { display:none; }
+}
 .legend { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 16px; }
 .cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:10px; }
 .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; color:var(--ink); display:flex; flex-direction:column; gap:2px; }
@@ -308,3 +319,5 @@ pre, table { max-width:100%; }
    16px so iPhone does not zoom in when a field is tapped. */
 html { touch-action:pan-x pan-y; }
 @media (max-width:860px) { input, select, textarea { font-size:16px !important; } }
+a.btn { display:inline-flex; align-items:center; text-decoration:none; } a.btn:hover { text-decoration:none; }
+html[data-theme=dark] .chapnav .cn-next { color:#0b1220; } html[data-theme=dark] .chapnav .cn-next small { color:rgba(11,18,32,.75); }

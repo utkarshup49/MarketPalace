@@ -165,7 +165,10 @@ window.MP = window.MP || {};
   /* Write merged docs that differ from this device's copy (fires onChange 'sync'). */
   function apply(merged) {
     const mine = local().docs, docs = {};
-    Object.keys(merged.docs).forEach(function (n) { if (!same(merged.docs[n], mine[n])) docs[n] = merged.docs[n]; });
+    /* Compare in canonical form: the merged copy has sorted keys, so a plain
+       compare saw a "change" after every push and re-drew the page (which
+       sent lesson quizzes back to question 1). */
+    Object.keys(merged.docs).forEach(function (n) { if (!same(merged.docs[n], canon(mine[n]))) docs[n] = merged.docs[n]; });
     if (!Object.keys(docs).length) return;
     applying = true;
     try { S.importAll({ docs: docs, stamps: merged.stamps }, 'sync'); } finally { applying = false; }

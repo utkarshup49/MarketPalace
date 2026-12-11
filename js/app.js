@@ -18,7 +18,7 @@
   const shuffle = function (a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const x = a[i]; a[i] = a[j]; a[j] = x; } return a; };
   const byId = {};
   MP.topics.forEach(function (t) { byId[t.id] = t; });
-  const ui = { step: {} };
+  const ui = { step: {}, quiz: {}, drill: {} };
 
   /* ---------- helpers ---------- */
   function list(items, ordered) {
@@ -161,33 +161,42 @@
   /* ---------- multiple-choice chart game (drills and practice) ---------- */
   function runGame(el, makeItems, opts) {
     opts = opts || {};
-    const st = { i: 0, score: 0, items: makeItems() };
+    /* opts.state: keep progress in an outside object so a page re-draw resumes the game. */
+    const st = opts.state || { i: 0, score: 0 };
+    if (!st.items) { st.items = makeItems(); st.i = 0; st.score = 0; st.chosen = null; st.saved = false; }
+    function feedback(it, k) {
+      const right = k === it.correct;
+      $$('.ans', el).forEach(function (x) { x.disabled = true; if (+x.dataset.k === it.correct) x.classList.add('right'); if (+x.dataset.k === k && !right) x.classList.add('wrong'); });
+      $('.fb', el).innerHTML = '<p class="' + (right ? 'good' : 'bad') + '">' + (right ? 'Correct. ' : 'Not quite. ') + it.explain + '</p>' +
+        (it.full ? '<details><summary>Show the chart with labels</summary>' + svg(it.full) + '</details>' : '') +
+        '<button class="btn" data-act="gnext">' + (st.i + 1 < st.items.length ? 'Next' : 'See score') + '</button>';
+      $('[data-act=gnext]', el).onclick = function () { st.i++; st.chosen = null; draw(); refreshChrome(); };
+    }
     function draw() {
       if (st.i >= st.items.length) {
         el.innerHTML = '<div class="result"><div class="big">' + st.score + ' / ' + st.items.length + '</div><p>' +
           (st.score === st.items.length ? 'Perfect score.' : 'Look back at the ones you missed; each explanation names the rule that decides it.') +
           '</p><button class="btn" data-act="again">Play again</button></div>';
-        $('[data-act=again]', el).onclick = function () { st.i = 0; st.score = 0; st.items = makeItems(); draw(); };
-        if (opts.done) opts.done(st.score, st.items.length);
+        $('[data-act=again]', el).onclick = function () { st.i = 0; st.score = 0; st.chosen = null; st.saved = false; st.items = makeItems(); draw(); };
+        if (!st.saved) { st.saved = true; if (opts.done) opts.done(st.score, st.items.length); }
         return;
       }
       const it = st.items[st.i];
       el.innerHTML = '<div class="game"><div class="game-top"><span>' + (st.i + 1) + ' of ' + st.items.length + '</span><span>Score ' + st.score + '</span></div>' +
         '<p class="q">' + it.q + '</p>' + (it.spec ? '<div class="svgwrap">' + svg(it.spec) + '</div>' : '') +
         '<div class="answers' + (!it.spec ? ' col' : it.options.length > 3 ? ' grid' : '') + '">' + it.options.map(function (o, k) { return '<button class="ans" data-k="' + k + '">' + esc(o) + '</button>'; }).join('') + '</div><div class="fb"></div></div>';
+      if (st.chosen != null) { feedback(it, st.chosen); return; }
       $$('.ans', el).forEach(function (b) {
         b.onclick = function () {
+          if (st.chosen != null) return;
           const right = +b.dataset.k === it.correct;
-          if (right) { st.score++; P.addXp(3); }
+          st.chosen = +b.dataset.k;
+          if (right) st.score++;
+          feedback(it, st.chosen);
+          if (right) P.addXp(3);
           if (opts.onAnswer) opts.onAnswer(it, right, +b.dataset.k);
           else if (it.topic) MP.track.answer({ topic: it.topic, ok: right, source: opts.source || 'practice', key: it.key,
             card: { q: it.q, options: it.options, correct: it.correct, explain: it.explain, chosen: +b.dataset.k, ref: it.ref, spec: it.ref ? undefined : it.spec, full: it.ref ? undefined : it.full } });
-          $$('.ans', el).forEach(function (x) { x.disabled = true; if (+x.dataset.k === it.correct) x.classList.add('right'); });
-          if (!right) b.classList.add('wrong');
-          $('.fb', el).innerHTML = '<p class="' + (right ? 'good' : 'bad') + '">' + (right ? 'Correct. ' : 'Not quite. ') + it.explain + '</p>' +
-            (it.full ? '<details><summary>Show the chart with labels</summary>' + svg(it.full) + '</details>' : '') +
-            '<button class="btn" data-act="gnext">' + (st.i + 1 < st.items.length ? 'Next' : 'See score') + '</button>';
-          $('[data-act=gnext]', el).onclick = function () { st.i++; draw(); refreshChrome(); };
         };
       });
     }
@@ -223,36 +232,60 @@
   }
 
   /* ---------- quiz ---------- */
+  /* Quiz state lives in ui.quiz (not inside the function) so a re-draw of the
+     page (sync, a tick, coming back to the topic) resumes where you were and a
+     finished score stays on screen until "Try again". */
   function runQuiz(el, t) {
     const qs = quizItems(t);
-    const st = { i: 0, score: 0 };
+    const st = ui.quiz[t.id] || (ui.quiz[t.id] = { i: 0, score: 0, chosen: null, saved: false });
+    function feedback(q, k) {
+      const right = k === q.c;
+      $$('.ans', el).forEach(function (x) { x.disabled = true; if (+x.dataset.k === q.c) x.classList.add('right'); if (+x.dataset.k === k && !right) x.classList.add('wrong'); });
+      $('.fb', el).innerHTML = '<p class="' + (right ? 'good' : 'bad') + '">' + (right ? 'Correct. ' : 'Not quite. ') + q.why + '</p><button class="btn" data-act="qnext">' + (st.i + 1 < qs.length ? 'Next question' : 'See score') + '</button>';
+      $('[data-act=qnext]', el).onclick = function () { st.i++; st.chosen = null; draw(); refreshChrome(); };
+    }
     function draw() {
       if (st.i >= qs.length) {
-        P.saveScore(t.id, 'quiz', st.score, qs.length);
-        if (st.score === qs.length) celebrate('Checkpoint passed! +20 XP the first time.');
+        if (!st.saved) {
+          st.saved = true;
+          P.saveScore(t.id, 'quiz', st.score, qs.length);
+          if (st.score === qs.length) celebrate('Checkpoint passed! +20 XP the first time.');
+        }
         el.innerHTML = '<div class="result"><div class="big">' + st.score + ' / ' + qs.length + '</div><p>' +
           (st.score === qs.length ? 'Checkpoint passed.' : 'Read the explanations, then try again whenever you like.') + '</p><button class="btn" data-act="again">Try again</button></div>';
-        $('[data-act=again]', el).onclick = function () { st.i = 0; st.score = 0; draw(); };
-        refreshChrome();
+        $('[data-act=again]', el).onclick = function () { ui.quiz[t.id] = null; runQuiz(el, t); };
         return;
       }
       const q = qs[st.i];
       el.innerHTML = '<div class="game"><div class="game-top"><span>Question ' + (st.i + 1) + ' of ' + qs.length + '</span><span>Score ' + st.score + '</span></div><p class="q">' + q.q + '</p>' +
         '<div class="answers col">' + q.a.map(function (o, k) { return '<button class="ans" data-k="' + k + '">' + esc(o) + '</button>'; }).join('') + '</div><div class="fb"></div></div>';
+      if (st.chosen != null) { feedback(q, st.chosen); return; }
       $$('.ans', el).forEach(function (b) {
         b.onclick = function () {
-          const right = +b.dataset.k === q.c;
-          if (right) { st.score++; P.addXp(3); }
+          if (st.chosen != null) return;
+          const k = +b.dataset.k, right = k === q.c;
+          st.chosen = k;
+          if (right) st.score++;
+          feedback(q, k);
+          if (right) P.addXp(3);
           MP.track.answer({ topic: t.id, ok: right, source: 'quiz', key: 'quiz:' + t.id + ':' + st.i,
-            card: { q: q.q, options: q.a, correct: q.c, explain: q.why, chosen: +b.dataset.k, ref: { type: 'quiz', topic: t.id, i: st.i } } });
-          $$('.ans', el).forEach(function (x) { x.disabled = true; if (+x.dataset.k === q.c) x.classList.add('right'); });
-          if (!right) b.classList.add('wrong');
-          $('.fb', el).innerHTML = '<p class="' + (right ? 'good' : 'bad') + '">' + (right ? 'Correct. ' : 'Not quite. ') + q.why + '</p><button class="btn" data-act="qnext">' + (st.i + 1 < qs.length ? 'Next question' : 'See score') + '</button>';
-          $('[data-act=qnext]', el).onclick = function () { st.i++; draw(); refreshChrome(); };
+            card: { q: q.q, options: q.a, correct: q.c, explain: q.why, chosen: k, ref: { type: 'quiz', topic: t.id, i: st.i } } });
         };
       });
     }
     draw();
+  }
+
+  /* ---------- chapter navigation (top and bottom of every lesson) ---------- */
+  function nextTopic(t) { return MP.topics[MP.topics.indexOf(t) + 1]; }
+  function chapNav(t, slim) {
+    const ti = MP.topics.indexOf(t), prev = MP.topics[ti - 1], next = MP.topics[ti + 1];
+    const link = function (x, cls, dir) {
+      if (!x) return '<span class="cn-' + cls + ' cn-none"></span>';
+      return '<a class="cn-' + cls + '" href="#' + x.id + '"><small>' + (dir < 0 ? '← Previous chapter' : 'Next chapter →') + '</small><b>' + esc(x.name) + '</b></a>';
+    };
+    return '<nav class="chapnav' + (slim ? ' slim' : '') + '" aria-label="Chapters">' + link(prev, 'prev', -1) +
+      '<a class="cn-home" href="#"><small>All chapters</small><b>Back to lessons</b></a>' + link(next, 'next', 1) + '</nav>';
   }
 
   /* ---------- topic page ---------- */
@@ -276,6 +309,7 @@
     if (t.candles) meta.push('<span class="pill grey">' + esc(t.candles) + (typeof t.candles === 'number' ? ' candle' + (t.candles > 1 ? 's' : '') : '') + '</span>');
     if (prog.quizTotal) meta.push('<span class="pill ' + (prog.quizBest === prog.quizTotal ? 'green' : 'grey') + '">Quiz best ' + prog.quizBest + '/' + prog.quizTotal + '</span>');
     h += '<div class="meta">' + meta.join('') + '</div>';
+    h += chapNav(t, true);
 
     h += '<div class="tprog"><div class="bar"><span style="width:' + Math.round(done / steps.length * 100) + '%"></span></div><span class="small">' + done + ' of ' + steps.length + ' steps</span>' + starRow(starsOf(t)) + '</div>';
     h += revPanel(t);
@@ -286,7 +320,7 @@
     h += '<section class="stepcard"><h2>' + (idx + 1) + '. ' + esc(cur.label) + '</h2>' + stepBody(t, cur) +
       '<div class="stepnav">' + (idx > 0 ? '<button class="btn ghost" data-step="' + steps[idx - 1].id + '">← Back</button>' : '<span></span>') +
       '<label class="tick"><input type="checkbox" data-act="tick" ' + (prog.steps[cur.id] ? 'checked' : '') + '> Got it</label>' +
-      (idx < steps.length - 1 ? '<button class="btn" data-act="next" data-step="' + steps[idx + 1].id + '">Got it, next →</button>' : '<span></span>') + '</div></section>';
+      (idx < steps.length - 1 ? '<button class="btn" data-act="next" data-step="' + steps[idx + 1].id + '">Got it, next →</button>' : nextTopic(t) ? '<a class="btn" data-act="nextchap" href="#' + nextTopic(t).id + '">Got it, next chapter →</a>' : '<span></span>') + '</div></section>';
 
     if (t.sources && t.sources.length) {
       h += '<section class="sources"><h3>Sources</h3><ul>' + t.sources.map(function (k) {
@@ -294,8 +328,7 @@
         return '<li>' + (src[1] ? '<a href="' + src[1] + '" target="_blank" rel="noopener">' + esc(src[0]) + '</a>' : esc(src[0])) + '</li>';
       }).join('') + '</ul></section>';
     }
-    const ti = MP.topics.indexOf(t), prev = MP.topics[ti - 1], next = MP.topics[ti + 1];
-    h += '<nav class="pager">' + (prev ? '<a href="#' + prev.id + '">← ' + esc(prev.name) + '</a>' : '<span></span>') + (next ? '<a href="#' + next.id + '">' + esc(next.name) + ' →</a>' : '') + '</nav>';
+    h += chapNav(t, false);
     return h + '</article>';
   }
 
@@ -306,6 +339,7 @@
       if (!b || b.dataset.act === 'tick' || b.closest('#drill,#quiz')) return;
       const act = b.dataset.act;
       if (act === 'next') P.tickStep(t.id, ui.step[t.id], true);
+      if (act === 'nextchap') { P.tickStep(t.id, ui.step[t.id], true); return; }
       if (b.dataset.step) { ui.step[t.id] = b.dataset.step; render(); const st = $('.steps'); if (st && st.getBoundingClientRect().top < 0) st.scrollIntoView(); return; }
       if (act === 'revise') { P.revise(t.id); render(); const st = P.status(t.id); celebrate('+15 XP · revised ' + st.count + '×. See you in ' + plural(st.gap, 'day') + ' (' + nice(st.next) + ').', true); }
       if (act === 'unrevise') { P.undoRevise(t.id); render(); }
@@ -321,7 +355,7 @@
     if (tick) tick.onchange = function () { P.tickStep(t.id, ui.step[t.id], tick.checked); render(); };
     const drill = $('#drill');
     if (drill) runGame(drill, function () { return shuffle(variantItems(t)); }, {
-      source: 'drill',
+      source: 'drill', state: ui.drill[t.id] || (ui.drill[t.id] = {}),
       done: function (sc, n) { P.saveScore(t.id, 'drill', sc, n); if (sc === n) celebrate('Perfect drill! +20 XP the first time.'); refreshChrome(); }
     });
     const quiz = $('#quiz');
@@ -552,7 +586,13 @@
     topicName: function (id) { return byId[id] ? byId[id].name : String(id || 'Other').replace(/[-_]/g, ' ').replace(/^./, function (c) { return c.toUpperCase(); }); } };
 
   /* Re-draw when data changes in another tab or arrives from sync. */
-  MP.store.onChange(function (name, value, source) { if (source !== 'local') render(); });
+  MP.store.onChange(function (name, value, source) {
+    if (source === 'local') return;
+    /* Lesson pages resume their quiz and drill after a re-draw. Other pages'
+       games do not, so while one is on screen only the header and menu update. */
+    if (!byId[location.hash.slice(1)] && $('#main .game')) { refreshChrome(); return; }
+    render();
+  });
 
   window.addEventListener('hashchange', function () { render(); window.scrollTo(0, 0); document.body.classList.remove('nav-open'); });
   document.addEventListener('DOMContentLoaded', function () {
