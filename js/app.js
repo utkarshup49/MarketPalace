@@ -581,7 +581,7 @@
   }
 
   /* Shared helpers for pages that live in their own files (js/pages/*.js). */
-  MP.ui = { esc: esc, svg: svg, bare: bare, list: list, shuffle: shuffle, plural: plural, nice: nice, byId: byId, groups: GROUPS,
+  MP.ui = { esc: esc, svg: svg, bare: bare, list: list, shuffle: shuffle, plural: plural, nice: nice, byId: byId, groups: GROUPS, stepsOf: stepsOf,
     runGame: runGame, itemFromRef: itemFromRef, celebrate: celebrate, toast: toast, refresh: refreshChrome, render: render, $: $, $$: $$,
     topicName: function (id) { return byId[id] ? byId[id].name : String(id || 'Other').replace(/[-_]/g, ' ').replace(/^./, function (c) { return c.toUpperCase(); }); } };
 

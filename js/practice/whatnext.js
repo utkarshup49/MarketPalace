@@ -31,11 +31,19 @@
   }
 
   /* Options for "which pattern": the right one plus three of the same kind. */
-  function nameOptions(ev, r) {
+  /* only (optional): pattern ids to prefer as wrong answers, e.g. the ones the user picked. */
+  function nameOptions(ev, r, only) {
     const isCandle = PR.CANDLE_IDS.indexOf(ev.p) >= 0;
     const right = PR.evName(ev);
     const pool = [];
-    (isCandle ? PR.CANDLE_IDS : PR.CHART_IDS).forEach(function (p) {
+    let ids = isCandle ? PR.CANDLE_IDS : PR.CHART_IDS;
+    if (only) {
+      /* Wrong answers from the picked patterns first; if too few, top up with the rest of the same kind. */
+      const mine = ids.filter(function (p) { return only.indexOf(p) >= 0 && p !== ev.p; });
+      const named = mine.reduce(function (n, p) { return n + (PR.twoWay(p) ? 2 : 1); }, PR.twoWay(ev.p) ? 1 : 0);
+      if (named >= 3) ids = mine;
+    }
+    ids.forEach(function (p) {
       if (p === ev.p || p === 'support-resistance') return;
       const dirs = PR.twoWay(p) ? [1, -1] : [0];
       dirs.forEach(function (d) { pool.push(PR.evName({ p: p, d: d })); });
@@ -69,7 +77,7 @@
     const b = ev.e, b2 = Math.min(cs.length - 1, ev.e + horizon + 5);
     const out = PR.outcome(cs, ev.e, horizon, ev);
     const th = theory(ev);
-    const nm = nameOptions(ev, r);
+    const nm = nameOptions(ev, r, opts.only);
     const unit = f.tf === '1d' ? 'day' : 'hour';
     const base = { highlight: [[ev.s, ev.e]], volume: true, volAvg: true };
     const qSpec = PR.spec(cs, a2, b, base);
@@ -206,4 +214,6 @@
 
   PR.playOne = playOne;
   PR.nameOptions = nameOptions;
+  PR.levelFilter = levelFilter;
+  PR.H_CANDLE = H_CANDLE; PR.H_CHART = H_CHART;
 })();
