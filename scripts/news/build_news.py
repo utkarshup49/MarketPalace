@@ -139,7 +139,9 @@ def filings(universe, now):
         if kind == "results" and f["desc"] == "Financial Result Updates":
             k = R.kind_of(f["sum"])
             kind = k if k in ("results_good", "results_bad") else "results"
-        title = "%s: %s" % (universe[f["sym"]]["name"], f["desc"])
+        body = re.sub(r"^.{0,80}? has (informed|intimated) the Exchange (about|regarding|that) ", "", f["sum"] or f["text"]).strip()
+        first = re.split(r"(?<=[a-z0-9\)])\. ", body)[0][:150]
+        title = "%s: %s" % (universe[f["sym"]]["name"], first if len(first) > 25 else f["desc"])
         out.append({"title": title, "link": f["link"], "src": "NSE filing", "ts": f["ts"],
                     "desc": (f["sum"] or f["text"])[:700], "via": "nse", "sym": f["sym"], "kind": kind})
     return out
@@ -167,7 +169,7 @@ def tag(a, matcher, universe):
         if a["via"].startswith("stock:") and not syms:
             return None  # the per-stock search matched the body only: too loose
         kind = R.kind_of(title)
-        themes = R.themes_in(title)
+        themes = R.themes_in(title) if INDIA.search(title) or syms else []
     if not syms and not themes:
         return None
     if not syms and not INDIA.search(title):

@@ -298,7 +298,7 @@ SYMBOL_STOP = {"BSE", "OIL", "IT", "NH", "TI", "ACE", "STAR", "CUB", "APEX", "NA
                "ITI", "NCC", "CCL", "KEI", "MRF", "ABB", "SRF", "ACC", "DLF", "LT", "BEL", "HAL", "VBL", "CDSL"}
 SYMBOL_OK = {"ONGC", "NTPC", "BHEL", "SAIL", "GAIL", "IRFC", "RVNL", "IREDA", "IRCTC", "HUDCO", "NBCC", "NMDC",
              "SJVN", "NHPC", "BPCL", "HPCL", "IOC", "PFC", "BEL", "HAL", "BDL", "BEML", "GRSE", "IRCON", "RITES",
-             "MCX", "CDSL", "CAMS", "IEX", "LICI", "SBIN", "MRF", "ABB", "SRF", "ACC", "DLF", "UPL", "HFCL", "ITI", "NCC",
+             "MCX", "CDSL", "CAMS", "IEX", "LICI", "SBIN", "MRF", "ABB", "SRF", "ACC", "DLF", "UPL", "HFCL", "ITI",
              "KEI", "PCBL", "CESC", "MTNL", "NLC", "MOIL", "KPIT", "OFSS", "TTML", "RCF", "FACT", "GSFC", "GNFC", "SCI"}
 
 GENERIC = {"india", "industries", "industry", "corporation", "company", "co", "enterprises", "limited", "ltd", "the",
@@ -312,7 +312,15 @@ COMMON_WORDS = {"eternal", "atul", "astral", "quess", "redtape", "kross", "cello
                 "jash", "kitex", "honasa", "prudent", "zaggle", "latent", "concord", "signature", "anthem", "rubicon",
                 "regaal", "nava", "beta", "ather", "vijaya", "ellen", "swan", "lemon", "gland", "delta", "action",
                 "network", "premier", "supreme", "precision", "standard", "national", "central", "indian", "global",
-                "first", "united", "great", "future", "quality", "dynamic", "universal", "pearl", "time", "jupiter"}
+                "first", "united", "great", "future", "quality", "dynamic", "universal", "pearl", "time", "jupiter",
+                "asian", "bharat", "century", "chennai", "choice", "coffee", "container", "diamond", "engineers", "force",
+                "gateway", "galaxy", "gujarat", "krishna", "landmark", "marine", "northern", "patel", "prestige", "prince",
+                "rainbow", "shipping", "solar", "state", "thomas", "tourism", "transport", "union", "urban", "wheels",
+                "windsor", "panama", "orchid", "sapphire", "sangam", "shakti", "confidence", "goodluck", "paramount",
+                "responsive", "renaissance", "quadrant", "ethos", "lloyds", "amber", "atlanta", "avalon", "interarch",
+                "sterlite", "hindustan", "jindal", "indigo", "nelcast", "techno", "mangalam", "linde", "pitti", "shanti",
+                "sharda", "vikram", "torrent", "welspun", "waaree", "cyient", "deepak", "dalmia", "borosil", "piramal",
+                "kirloskar", "raymond", "adani", "bajaj", "godrej", "aeroflex", "alembic", "arvind", "siemens"}
 
 
 def _clean(name):
