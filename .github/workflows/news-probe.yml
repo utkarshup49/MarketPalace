@@ -1,0 +1,15 @@
+# Temporary: checks which free news sources answer from GitHub's servers.
+name: News probe
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python scripts/news/probe.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probe
+          path: /tmp/probe
