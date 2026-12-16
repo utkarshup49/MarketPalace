@@ -265,7 +265,7 @@ ALIASES = {
     "SBIN": ["SBI", "State Bank"], "LT": ["L&T", "Larsen"], "M&M": ["M&M", "Mahindra and Mahindra", "Mahindra & Mahindra"],
     "HINDUNILVR": ["HUL", "Hindustan Unilever"], "RELIANCE": ["RIL", "Reliance Industries", "Reliance Jio", "Mukesh Ambani"],
     "TCS": ["TCS"], "INFY": ["Infosys"], "MAHABANK": ["Bank of Maharashtra", "Mahabank"], "BANKBARODA": ["Bank of Baroda", "BoB"],
-    "PNB": ["PNB", "Punjab National Bank"], "BANKINDIA": ["Bank of India"], "UNIONBANK": ["Union Bank"],
+    "PNB": ["PNB", "Punjab National Bank"], "BANKINDIA": ["Bank of India"], "CENTRALBK": ["Central Bank of India", "Central Bank"], "UNIONBANK": ["Union Bank"],
     "BHARTIARTL": ["Airtel", "Bharti Airtel"], "MARUTI": ["Maruti"], "ETERNAL": ["Eternal", "Zomato", "Blinkit"],
     "PAYTM": ["Paytm", "One97"], "NYKAA": ["Nykaa"], "POLICYBZR": ["Policybazaar", "PB Fintech"],
     "TMPV": ["Tata Motors", "Tata Motors PV", "Jaguar Land Rover", "JLR"], "TMCV": ["Tata Motors CV", "Tata Motors commercial"],

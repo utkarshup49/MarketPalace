@@ -145,6 +145,11 @@ def filings(universe, now):
     return out
 
 
+INDIA = re.compile(r"india|indian|\brbi\b|sebi|nifty|sensex|dalal|\bcentre\b|union (govt|government|cabinet)|govt|government|"
+                   r"ministry|modi|sitharaman|goyal|₹|\brs\.? ?\d|crore|lakh|kharif|rabi|monsoon|imd|gst|"
+                   r"maharashtra|punjab|telangana|andhra|karnataka|tamil|kerala|bengal|gujarat|rajasthan|pradesh|bihar|"
+                   r"odisha|haryana|jharkhand|assam|delhi|mumbai|psu|nse|bse|jio|airtel|vodafone idea", re.I)
+
 STOP = set("a an the of to in on for and or with as at by from is are be after before amid over its it this that "
            "shares share stock stocks rs crore cr lakh pc per cent percent says say said report".split())
 
@@ -165,6 +170,8 @@ def tag(a, matcher, universe):
         themes = R.themes_in(title)
     if not syms and not themes:
         return None
+    if not syms and not INDIA.search(title):
+        return None  # theme news with no company: keep only if it is about India (Google mixes in world news)
     return dict(a, syms=syms, kind=kind, themes=themes)
 
 
