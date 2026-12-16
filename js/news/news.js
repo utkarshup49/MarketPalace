@@ -282,7 +282,11 @@ window.MP = window.MP || {};
   }
   function history(el, s, focus) {
     const parts = [];
-    const kindP = s.kind && s.kind !== 'other' && s.kind !== 'tips' ? loadHist().then(function () { return loadKind(s.kind); }) : Promise.resolve([]);
+    /* kinds the filings history does not split (results beat/miss) fall back to the wider kind */
+    const ALT = { results_good: 'results', results_bad: 'results', guidance_up: 'results', guidance_cut: 'results', rating: 'rating_up' };
+    const kindP = s.kind && s.kind !== 'other' && s.kind !== 'tips' ? loadHist().then(function () {
+      return loadKind(s.kind).then(function (r) { return r.length || !ALT[s.kind] ? r : loadKind(ALT[s.kind]); });
+    }) : Promise.resolve([]);
     const themeP = s.themes.length ? loadThemes() : Promise.resolve([]);
     Promise.all([kindP, themeP]).then(function (r) {
       const krows = r[0].filter(function (x) { return x.day < sessionFor(s.t); }), tev = r[1];

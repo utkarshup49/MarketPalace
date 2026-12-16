@@ -46,4 +46,6 @@ html[data-theme=dark] .nbadge.k.dn, html[data-theme=dark] .nbadge.dn { backgroun
   .nsrc { margin-left: 0; width: 100%; }
   .nmove { margin-left: 0; width: 100%; }
   .nfilters select { flex: 1 1 45%; }
+  .nev td.ntext { min-width: 150px; font-size: 12.5px; }
+  .news .ltbl th, .news .ltbl td { padding: 4px 6px; }
 }
