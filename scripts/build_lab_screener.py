@@ -257,20 +257,7 @@ def load_series(args):
         have = {r[0]: r for r in data.get(t, [])}
         have.update({r[0]: r for r in rows})
         data[t] = sorted(have.values())
-    if args.live:
-        hourly = S.download_all(tickers, args.cache, name="hourly", period="5d", interval="60m")
-        for t, hrs in hourly.items():
-            days = {}
-            for r in hrs:
-                d = r[0][:10]
-                if d not in days:
-                    days[d] = [d, r[1], r[2], r[3], r[4], r[5]]
-                else:
-                    x = days[d]
-                    x[2], x[3], x[4], x[5] = max(x[2], r[2]), min(x[3], r[3]), r[4], x[5] + r[5]
-            have = {r[0]: r for r in data.get(t, [])}
-            have.update({d: tuple(x) for d, x in days.items()})
-            data[t] = sorted(have.values())
+    S.merge_hourly(data, tickers, args.cache, replace=bool(args.live))
     ist = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
     if ist.weekday() < 5 and (ist.hour, ist.minute) < (15, 50) and not args.live:
         today = ist.strftime("%Y-%m-%d")
@@ -310,6 +297,10 @@ def main():
             with open(os.path.join(args.live, name + ".json"), "w") as fh:
                 json.dump(obj, fh, separators=(",", ":"), ensure_ascii=False)
         print("live", as_of, ist.strftime("%H:%M IST"), file=sys.stderr)
+        return
+    old = S.published_as_of(os.path.join(OUT, "picks.js"))
+    if old and as_of < old:  # Yahoo dropped the newest session again: never replace newer data with older
+        print("Yahoo's newest complete session is %s, older than the published %s; keeping what is there." % (as_of, old), file=sys.stderr)
         return
     os.makedirs(OUT, exist_ok=True)
     hpath = os.path.join(OUT, "history.json")

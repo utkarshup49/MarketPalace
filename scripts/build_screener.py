@@ -798,6 +798,40 @@ def write_live(out, series, as_of, ist, scan, rows, idx, data):
     print("live picks for", as_of, "at", ist.strftime("%H:%M IST"), file=sys.stderr)
 
 
+def merge_hourly(data, tickers, cache, replace):
+    """Yahoo's daily bars are patchy: a session (often yesterday, sometimes for days) can be missing for
+    many stocks while their hourly bars have it. Rebuild the last 5 sessions from hourly bars and add
+    them where the daily data lacks that date (replace=True: overwrite, for live picks on the forming day)."""
+    hourly = download_all(tickers, cache, name="hourly", period="5d", interval="60m")
+    filled = 0
+    for t, hrs in hourly.items():
+        days = {}
+        for r in hrs:
+            d = r[0][:10]
+            if d not in days:
+                days[d] = [d, r[1], r[2], r[3], r[4], r[5]]
+            else:
+                x = days[d]
+                x[2], x[3], x[4], x[5] = max(x[2], r[2]), min(x[3], r[3]), r[4], x[5] + r[5]
+        have = {r[0]: r for r in data.get(t, [])}
+        if not have:
+            continue
+        for d, x in days.items():
+            if replace or d not in have:
+                filled += d not in have
+                have[d] = tuple(x)
+        data[t] = sorted(have.values())
+    print("hourly bars filled %d missing daily candles" % filled, file=sys.stderr)
+
+
+def published_as_of(path):
+    """asOf of the data already published at path (None if there is none)."""
+    if not os.path.exists(path):
+        return None
+    m = re.search(r'"asOf":"([0-9-]+)"', open(path).read(4000))
+    return m.group(1) if m else None
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cache")
@@ -820,22 +854,7 @@ def main():
         have = {r[0]: r for r in data.get(t, [])}
         have.update({r[0]: r for r in rows})
         data[t] = sorted(have.values())
-    if args.live:
-        # Daily bars mid-session are patchy on Yahoo (yesterday often missing for most stocks).
-        # Rebuild the last few sessions from hourly bars, which are complete up to the current hour.
-        hourly = download_all(tickers, args.cache, name="hourly", period="5d", interval="60m")
-        for t, hrs in hourly.items():
-            days = {}
-            for r in hrs:
-                d = r[0][:10]
-                if d not in days:
-                    days[d] = [d, r[1], r[2], r[3], r[4], r[5]]
-                else:
-                    x = days[d]
-                    x[2], x[3], x[4], x[5] = max(x[2], r[2]), min(x[3], r[3]), r[4], x[5] + r[5]
-            have = {r[0]: r for r in data.get(t, [])}
-            have.update({d: tuple(x) for d, x in days.items()})
-            data[t] = sorted(have.values())
+    merge_hourly(data, tickers, args.cache, replace=bool(args.live))
     print("got %d of %d" % (len(data), len(tickers)), file=sys.stderr)
 
     # GitHub can start a scheduled run hours late, even during market hours. A candle for today
@@ -858,6 +877,10 @@ def main():
     newer = [d for d in set(lasts) if d > as_of and lasts.count(d) >= 0.1 * len(lasts)]
     if newer:  # Yahoo has a newer session for only part of the market: wait for a later run rather than mix days
         sys.exit("Yahoo has %s for only %d of %d stocks; not writing anything (a later run will)." % (max(newer), lasts.count(max(newer)), len(lasts)))
+    old = None if args.live else published_as_of(os.path.join(OUT, "picks.js"))
+    if old and as_of < old:  # Yahoo dropped the newest session again: never replace newer data with older
+        print("Yahoo's newest complete session is %s, older than the published %s; keeping what is there." % (as_of, old), file=sys.stderr)
+        return
 
     # ---- scanners: every liquid stock's facts (all-time high, 52 weeks, momentum, weekly chart)
     ath = load_ath(series, splits, as_of, args.cache, save=not args.live)
