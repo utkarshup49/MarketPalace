@@ -259,15 +259,12 @@ def main():
     added = 0
     for a in new:
         a["id"] = art_id(a)
-        if a["id"] in old:
-            continue
-        t = tag(a, matcher, universe)
-        if t:
-            old[a["id"]] = t
+        if a["id"] not in old:
+            old[a["id"]] = a
             added += 1
-    arts = list(old.values())
+    arts = [t for t in (tag(a, matcher, universe) for a in old.values()) if t]  # re-tag all: rule fixes apply at once
     print("articles kept %d (new %d)" % (len(arts), added), file=sys.stderr)
-    write_json(os.path.join(args.state, "articles.json"), arts)
+    write_json(os.path.join(args.state, "articles.json"), list(old.values()))
 
     stories = [story_json(s, universe) for s in cluster([dict(a) for a in arts])]
     stories.sort(key=lambda s: -s["u"])
