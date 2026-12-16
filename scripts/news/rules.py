@@ -336,6 +336,11 @@ def aliases_for(sym, name):
     out.add(n)
     words = n.split()
     # drop trailing generic words: "Apollo Tyres" stays, "Ashok Leyland" stays, "Coal India" -> keeps full name
+    short = list(words)
+    while len(short) > 2 and short[-1].lower() in ("india", "(india)", "(i)", "limited", "ltd", "company", "co"):
+        short.pop()
+    if len(short) >= 2:
+        out.add(" ".join(short))  # "Solar Industries India" -> "Solar Industries"
     core = list(words)
     while len(core) > 1 and core[-1].lower() in GENERIC:
         core.pop()
