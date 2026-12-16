@@ -1,0 +1,61 @@
+# News feed for news.html: scripts/news/build_news.py gathers NSE filings, publisher RSS feeds and Google News
+# searches, tags each story with the stocks it affects (rules, no AI) and publishes the JSON on the 'news-data'
+# branch as a single force-pushed commit (the repository does not grow). The page reads it from raw.githubusercontent.com.
+# Three runs before the 9:15 open, every 30 minutes in market hours, a few in the evening. The 08:00 and 19:00 IST
+# runs also search Google News for every liquid stock (about 20 minutes). GitHub may start runs late or skip some.
+name: News live
+
+on:
+  schedule:
+    - cron: "0 1 * * *"          # 06:30 IST
+    - cron: "30 2 * * *"         # 08:00 IST, full (every stock)
+    - cron: "20 3 * * 1-5"       # 08:50 IST
+    - cron: "45 3 * * 1-5"       # 09:15 IST
+    - cron: "15,45 4-9 * * 1-5"  # 09:45 to 15:15 IST
+    - cron: "0 11 * * 1-5"       # 16:30 IST
+    - cron: "30 13 * * *"        # 19:00 IST, full (every stock)
+    - cron: "30 16 * * *"        # 22:00 IST
+  workflow_dispatch:
+    inputs:
+      full:
+        description: "Also search every stock (about 20 minutes)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: news-live
+  cancel-in-progress: false
+
+jobs:
+  news:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Get the current feed
+        run: |
+          mkdir -p /tmp/news
+          if git fetch -q --depth=1 origin news-data; then git --work-tree=/tmp/news checkout FETCH_HEAD -- . ; git reset -q; fi
+          ls /tmp/news
+      - name: Gather and tag news
+        run: |
+          FULL=""
+          if [ "${{ github.event.schedule }}" = "30 2 * * *" ] || [ "${{ github.event.schedule }}" = "30 13 * * *" ] || [ "${{ inputs.full }}" = "true" ]; then FULL="--full"; fi
+          python scripts/news/build_news.py --state /tmp/news $FULL
+      - name: Publish on the news-data branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd /tmp/news
+          rm -rf .git
+          git init -q
+          git checkout -q -b news-data
+          git add .
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "News feed"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" news-data

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, viewport-fit=cover">
+<title>News · MarketPractice</title>
+<meta name="claude:search" content="Stock news feed for NSE stocks: each story tagged with the stocks it affects (Nifty 500 and other liquid stocks), a summary, links to the source articles and NSE filings, and a history panel showing how the stock and its peers moved on day 1, 3 and 5 after similar news in the past.">
+<meta name="theme-color" content="#0f172a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MarketPractice">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/trade.css">
+<link rel="stylesheet" href="css/lab.css">
+<link rel="stylesheet" href="css/news.css">
+<script>/* Apply the saved theme before the page draws (no flash). js/theme.js owns the setting. */
+try { var t = (JSON.parse(localStorage.getItem('mp.settings') || '{}') || {}).theme || 'auto';
+  document.documentElement.dataset.theme = (t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches)) ? 'dark' : 'light'; } catch (e) {}</script>
+</head>
+<body>
+<header class="top">
+  <button id="menu" aria-label="Menu">☰</button>
+  <a href="index.html" class="brand">MarketPractice</a>
+  <nav class="spaces" aria-label="Section"><a href="index.html">Learn</a><a href="trade.html">Trade</a><a href="lab.html">Lab</a><a href="news.html" class="on" aria-current="page">News</a></nav>
+  <span class="grow"></span>
+  <button id="theme" class="themebtn" aria-label="Switch theme">☾</button>
+  <span id="acct" class="acct"></span>
+</header>
+<div class="layout">
+  <nav id="nav"></nav>
+  <main id="main"></main>
+</div>
+<div id="toast" class="toast" hidden></div>
+<script src="js/store.js"></script>
+<script src="js/theme.js"></script>
+<script src="js/pwa.js"></script>
+<script src="js/firebase-config.js"></script>
+<script src="js/sync.js"></script>
+<script src="js/trade/proxy-config.js"></script>
+<script src="js/practice/live.js"></script>
+<script src="js/news/news.js"></script>
+</body>
+</html>

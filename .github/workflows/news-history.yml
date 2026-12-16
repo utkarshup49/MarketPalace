@@ -1,0 +1,53 @@
+# History for the News page's "how stocks moved after similar news" panel: scripts/news/build_history.py
+# fetches NSE filings day by day since 2021 (only new days after the first run), theme news from Google News
+# by half-year, and Yahoo prices, then measures day 1/3/5 moves. Publishes on the 'news-hist' branch
+# (single force-pushed commit). Weekly, or by hand from the Actions tab. The first run takes about an hour.
+name: News history
+
+on:
+  schedule:
+    - cron: "30 21 * * 6"   # Sunday 03:00 IST
+  workflow_dispatch:
+    inputs:
+      max_days:
+        description: "Most NSE days to fetch this run"
+        default: "4000"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: news-history
+  cancel-in-progress: false
+
+jobs:
+  history:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install yfinance
+        run: pip install --quiet yfinance
+      - name: Get the current history and feed
+        run: |
+          mkdir -p /tmp/hist /tmp/news
+          if git fetch -q --depth=1 origin news-hist; then git --work-tree=/tmp/hist checkout FETCH_HEAD -- . ; git reset -q; fi
+          if git fetch -q --depth=1 origin news-data; then git --work-tree=/tmp/news checkout FETCH_HEAD -- . ; git reset -q; fi
+      - name: Build the history
+        run: python scripts/news/build_history.py --state /tmp/hist --news /tmp/news --max-days "${{ inputs.max_days || '4000' }}"
+      - name: Publish on the news-hist branch
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd /tmp/hist
+          [ -d raw ] || exit 0
+          rm -rf .git
+          git init -q
+          git checkout -q -b news-hist
+          git add .
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "News history"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" news-hist
