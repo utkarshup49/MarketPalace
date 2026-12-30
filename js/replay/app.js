@@ -34,7 +34,7 @@ window.MP = window.MP || {};
   const FUTTV = { 'SB=F': 'ICEUS:SB1!', 'CC=F': 'ICEUS:CC1!', 'CT=F': 'ICEUS:CT1!', 'KC=F': 'ICEUS:KC1!', 'CL=F': 'NYMEX:CL1!' };
   const FOLLOW = 40; /* bars shown after the event before the reveal */
 
-  function prefs() { return Object.assign({ market: 'nse', tf: '1d', scen: 'random', decoy: 50, eye: false, speed: 3, expiry: 10, jumpAnytime: false }, ST.get('barReplayPrefs', {}) || {}); }
+  function prefs() { return Object.assign({ market: 'nse', stf: 'any', scen: 'random', decoy: 50, eye: false, speed: 3, expiry: 10, jumpAnytime: false }, ST.get('barReplayPrefs', {}) || {}); }
   function setPref(k, v) { const p = prefs(); p[k] = v; ST.set('barReplayPrefs', p); }
   function reps() { return ((ST.get('barReplay', {}) || {}).reps) || []; }
   function saveRep(r) {
@@ -63,17 +63,28 @@ window.MP = window.MP || {};
   function sideOf(label) { return /low|down/.test(label) ? 'l' : /high|up/.test(label) ? 'h' : null; }
 
   /* ================= picking a scenario ================= */
+  /* Setup timeframe 'any': try the market's timeframes in random order until one has a
+     scenario that fits. */
   function pickCandidate(p) {
     const ms = p.market === 'any' ? ['nse', 'crypto', 'fut'] : [marketOf(p.market)];
-    const usable = ms.filter(function (m) { return tfsFor(m).indexOf(p.tf) >= 0; });
-    if (!usable.length) return Promise.reject(new Error('Futures have daily and weekly charts only.'));
-    return Promise.all(usable.map(function (m) { return API.cands(m, p.tf).then(function (l) { return { m: m, l: l }; }, function () { return { m: m, l: [] }; }); })).then(function (parts) {
+    const tries = [];
+    ms.forEach(function (m) { tfsFor(m).forEach(function (tf) { if (p.stf === 'any' || p.stf === tf) tries.push({ m: m, tf: tf }); }); });
+    for (let i = tries.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const x = tries[i]; tries[i] = tries[j]; tries[j] = x; }
+    if (!tries.length) return Promise.reject(new Error('Futures have daily and weekly setups only.'));
+    function next(k, lastErr) {
+      if (k >= tries.length) return Promise.reject(lastErr || new Error('No scenarios found.'));
+      return pickFrom(tries[k].m, tries[k].tf, p).catch(function (e) { return next(k + 1, e); });
+    }
+    return next(0);
+  }
+  function pickFrom(m0, tf, p) {
+    return API.cands(m0, tf).then(function (l) { return [{ m: m0, l: l }]; }).then(function (parts) {
       let all = [];
       parts.forEach(function (x) {
         x.l.forEach(function (c) {
           if (p.market === 'nse-idx' && API.NSE_INDICES.indexOf(c.s) < 0) return;
           if (p.market === 'nse-stk' && API.NSE_INDICES.indexOf(c.s) >= 0) return;
-          all.push(Object.assign({ m: x.m }, c));
+          all.push(Object.assign({ m: x.m, tf: tf }, c));
         });
       });
       if (!all.length) throw new Error('No scenarios for that market and timeframe yet.');
@@ -102,7 +113,7 @@ window.MP = window.MP || {};
         }
         if (!pool || !pool.length) pool = all.filter(function (c) { return want.indexOf(c.l) >= 0; });
       }
-      if (!pool.length) throw new Error('No ' + SCEN[p.scen] + ' scenarios on ' + TFNAME[p.tf] + ' for this market.');
+      if (!pool.length) throw new Error('No ' + SCEN[p.scen] + ' scenarios for this market' + (p.stf !== 'any' ? ' on ' + TFNAME[p.stf] : '') + '.');
       const c = pickOne(pool);
       seen.push(c.m + c.s + c.t); while (seen.length > 400) seen.shift();
       ST.set('barReplaySeen', seen);
@@ -111,43 +122,125 @@ window.MP = window.MP || {};
   }
 
   /* ================= the replay ================= */
+  /* One clock for every timeframe: R.T = the time up to which the chart is revealed.
+     A bar of any timeframe is shown whole once it has ended (its end <= T); the bar that
+     is still running is built from smaller-timeframe bars up to T. So switching
+     timeframe never shows a future bar. Each timeframe's candles are kept in R.ser. */
   let R = null; /* current rep */
-  let chart = null, cs = null, vs = null, drawer = null, playT = null, lines = [], markersApi = null;
+  let chart = null, cs = null, vs = null, drawer = null, playT = null, lines = [], markersApi = null, busy = false;
+  const SMALLER = {
+    crypto: { '15m': '5m', '1h': '15m', '4h': '1h', '1d': '4h', '1w': '1d' },
+    nse: { '15m': '5m', '1h': '15m', '4h': '1h', '1d': '1h', '1w': '1d' },
+    fut: { '1w': '1d' }
+  };
+  function simTfOf(m, tf) { return m === 'fut' ? '1d' : TFS.indexOf(tf) <= TFS.indexOf('1h') ? tf : '1h'; }
+
+  function ser(tf) { return R.ser[tf] || (R.ser[tf] = { bars: [], loaded: false, floor: false, ceil: false }); }
+  function endOf(s, tf, i) { return i + 1 < s.bars.length ? s.bars[i + 1].t : s.bars[i].t + G.SEC[tf]; }
+  function addBars(s, got) {
+    const seen = {}; s.bars.forEach(function (b) { seen[b.t] = 1; });
+    got.forEach(function (b) { if (!seen[b.t]) s.bars.push(b); });
+    s.bars.sort(function (a, b) { return a.t - b.t; });
+  }
+  /* Make sure timeframe tf has candles covering [lo, hi] (crypto loads 1000-bar chunks). */
+  function ensure(tf, lo, hi) {
+    const s = ser(tf);
+    if (R.m !== 'crypto') {
+      if (s.loaded) return Promise.resolve(s);
+      return API.full(R.m, R.c.s, tf).then(function (b) { s.bars = b; s.loaded = true; return s; });
+    }
+    hi = Math.min(hi, R.tEnd + G.SEC[tf], Date.now() / 1000);
+    let guard = 0;
+    function more() {
+      if (++guard > 40) return Promise.resolve(s);
+      const b = s.bars;
+      if (!b.length) return API.cryptoChunk(R.c.s, tf, { end: hi }).then(function (g) { if (!g.length) { s.floor = s.ceil = true; return s; } addBars(s, g); return more(); });
+      if (lo < b[0].t && !s.floor) {
+        const first = b[0].t;
+        return API.cryptoChunk(R.c.s, tf, { end: first - 1 }).then(function (g) { if (!g.length || g[0].t >= first) s.floor = true; else addBars(s, g); return more(); });
+      }
+      if (hi > b[b.length - 1].t + G.SEC[tf] && !s.ceil) {
+        const lastT = b[b.length - 1].t;
+        return API.cryptoChunk(R.c.s, tf, { start: lastT + G.SEC[tf] }).then(function (g) { if (!g.length || g[g.length - 1].t <= lastT) s.ceil = true; else addBars(s, g); return more(); });
+      }
+      return Promise.resolve(s);
+    }
+    return more();
+  }
+  /* index of the first bar whose end is after T (= number of finished bars) */
+  function doneCount(s, tf, T) {
+    let lo = 0, hi = s.bars.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (endOf(s, tf, m) <= T) lo = m + 1; else hi = m; }
+    return lo;
+  }
+  /* The still-running bar of tf that started at `from`, built from smaller bars up to T. */
+  function partial(tf, from, T) {
+    const sub = (SMALLER[R.m] || {})[tf];
+    if (!sub) return Promise.resolve(null);
+    return ensure(sub, from - G.SEC[sub], T).then(function (s) {
+      if (!s.bars.length || s.bars[0].t > from) return null; /* no smaller data here */
+      const n = doneCount(s, sub, T);
+      const parts = s.bars.slice(0, n).filter(function (b) { return b.t >= from; });
+      const nx = s.bars[n];
+      const tail = nx && nx.t < T && nx.t >= from ? partial(sub, nx.t, T) : Promise.resolve(null);
+      return tail.then(function (p) {
+        if (p) parts.push(p);
+        if (!parts.length) return null;
+        const o = { t: from, o: parts[0].o, h: -Infinity, l: Infinity, c: parts[parts.length - 1].c, v: 0 };
+        parts.forEach(function (b) { o.h = Math.max(o.h, b.h); o.l = Math.min(o.l, b.l); o.v += b.v || 0; });
+        return o;
+      });
+    });
+  }
+  /* What timeframe tf shows at time T. */
+  function barsAt(tf, T) {
+    return ensure(tf, T - 600 * G.SEC[tf], T + 2 * G.SEC[tf]).then(function (s) {
+      const n = doneCount(s, tf, T);
+      const out = s.bars.slice(0, n);
+      const nx = s.bars[n];
+      if (!nx || nx.t >= T) return out;
+      return partial(tf, nx.t, T).then(function (p) { if (p) out.push(p); return out; });
+    });
+  }
+  function hasTf(tf) {
+    if (tfsFor(R.m).indexOf(tf) < 0) return false;
+    if (R.m === 'nse' && (tf === '5m' || tf === '15m')) { const s = R.ser[tf]; return !!(s && s.bars.length && s.bars[0].t <= R.T0 - 20 * G.SEC[tf]); }
+    return true;
+  }
 
   function startRep() {
     const p = prefs();
     const main = $('#brmain');
+    stopPlay();
     main.innerHTML = '<p class="muted br-pad">Finding a chart…</p>';
-    location.hash = '#play';
+    if (location.hash !== '#play') history.replaceState(null, '', '#play');
+    document.querySelectorAll('#brtabs a').forEach(function (x) { x.classList.toggle('on', x.getAttribute('href') === '#play'); });
     return pickCandidate(p).then(function (c) {
-      return API.series(c.m, c.s, p.tf, c.t, FOLLOW + 20).then(function (base) {
-        let e = -1, lo = 0, hi = base.length - 1;
-        while (lo <= hi) { const mid = (lo + hi) >> 1; if (base[mid].t === c.t) { e = mid; break; } if (base[mid].t < c.t) lo = mid + 1; else hi = mid - 1; }
-        if (e < 100) throw new Error('retry');
-        const s = e - rnd(20, 60);
-        R = {
-          id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-          c: c, m: c.m, tf: p.tf, view: p.tf, base: base, s: s, e: e, end: Math.min(base.length - 1, e + FOLLOW),
-          cur: s, ref: base[s].c, native: {}, drawings: [], call: null, done: false, eye: !!p.eye, scen: p.scen, decoyP: p.decoy, at: Date.now()
-        };
-        R.atr = D.atr(base.slice(0, s + 1), 14);
-        renderPlay();
+      const tf = c.tf, sec = G.SEC[tf];
+      R = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), c: c, m: c.m, tf: tf, view: tf, ser: {},
+        drawings: [], call: null, done: false, eye: !!p.eye, scen: p.scen, decoyP: p.decoy, at: Date.now(), tEnd: c.t + (FOLLOW + 5) * sec * (tf === '1d' ? 1.6 : tf === '1w' ? 1.1 : 1) };
+      if (R.m === 'nse') R.tEnd = c.t + 400 * 86400;
+      return ensure(tf, c.t - 900 * sec, c.t + (FOLLOW + 3) * sec).then(function (s) {
+        let e = -1, lo = 0, hi = s.bars.length - 1;
+        while (lo <= hi) { const mid = (lo + hi) >> 1; if (s.bars[mid].t === c.t) { e = mid; break; } if (s.bars[mid].t < c.t) lo = mid + 1; else hi = mid - 1; }
+        if (e < 80) throw new Error('retry');
+        let kMax = 60;
+        if (c.h1) { let j = e; while (j > 0 && s.bars[j - 1].t >= c.h1) j--; kMax = Math.min(60, e - j - 1); }
+        if (kMax < 20) throw new Error('retry');
+        const k = rnd(20, kMax), si = e - k;
+        R.e = e; R.si = si; R.ref = s.bars[si].c;
+        R.T0 = endOf(s, tf, si); R.Te = endOf(s, tf, e);
+        R.tEnd = endOf(s, tf, Math.min(s.bars.length - 1, e + FOLLOW));
+        R.T = R.T0;
+        R.simTf = simTfOf(R.m, tf);
+        /* NSE: load 5m/15m to know if they cover this date */
+        const extra = R.m === 'nse' ? Promise.all(['5m', '15m'].map(function (x) { return ensure(x, 0, 0); })) : Promise.resolve();
+        return extra.then(renderPlay);
       });
     }).catch(function (err) {
       if (err && err.message === 'retry') return startRep();
       main.innerHTML = '<div class="br-pad"><p class="err">' + esc(err.message || err) + '</p><p><a class="btn" href="#setup">Back to setup</a></p></div>';
     });
-  }
-
-  function atrNow() { const a = D.atr(R.base.slice(Math.max(0, R.cur - 200), R.cur + 1), 14); return a[a.length - 1]; }
-
-  function viewBars(V) {
-    const b = R.base;
-    if (V === R.tf) return b.slice(0, R.cur + 1);
-    const kind = API.kind(R.m), bs = G.bucket(b[R.s].t, V, kind);
-    let i0 = R.s; while (i0 > 0 && G.bucket(b[i0 - 1].t, V, kind) === bs) i0--;
-    const hist = (R.native[V] || []).filter(function (x) { return x.t < bs; });
-    return hist.concat(G.aggregate(b.slice(i0, R.cur + 1), V, kind));
   }
 
   function pct(p) { const v = (p / R.ref - 1) * 100; return (v >= 0 ? '+' : '') + v.toFixed(Math.abs(v) < 10 ? 2 : 1) + '%'; }
@@ -191,10 +284,11 @@ window.MP = window.MP || {};
     return curBars[i].t + f * (curBars[i + 1].t - curBars[i].t);
   }
   function barsBetween(t1, t2) { return Math.round(Math.abs((xOfTime(t2) - xOfTime(t1)) / (chart.timeScale().options().barSpacing || 6))); }
+  /* time of the bar on the current chart that contains time t */
+  function viewTime(t) { return curBars.length ? curBars[idxOfTime(t)].t : t; }
 
   function chartOpts() {
     const dark = document.documentElement.dataset.theme === 'dark';
-    const startBucket = G.bucket(R.base[R.s].t, R.view, API.kind(R.m));
     return {
       autoSize: true,
       layout: { background: { color: dark ? '#0b1220' : '#ffffff' }, textColor: dark ? '#cbd5e1' : '#334155', panes: { separatorColor: dark ? '#1e293b' : '#e2e8f0' } },
@@ -208,7 +302,7 @@ window.MP = window.MP || {};
       localization: {
         timeFormatter: function (t) {
           if (R.eye) return fmtDate(t, R.m, R.view);
-          const i = idxOfTime(t), j = idxOfTime(startBucket);
+          const i = idxOfTime(t), j = idxOfTime(R.T0 - 1);
           return 'bar ' + (i - j >= 0 ? '+' : '') + (i - j);
         }
       }
@@ -219,12 +313,11 @@ window.MP = window.MP || {};
     const main = $('#brmain');
     if (!R) { main.innerHTML = '<div class="br-pad"><p>No replay running.</p><p><a class="btn" href="#setup">Start a new rep</a></p></div>'; return; }
     const p = prefs();
-    const views = tfsFor(R.m).filter(function (t) { return TFS.indexOf(t) >= TFS.indexOf(R.tf); });
     main.innerHTML =
       '<div class="br-play">' +
       '<div class="br-left">' +
       '<div class="br-bar">' +
-      '<span class="br-tfs">' + views.map(function (t) { return '<button data-view="' + t + '" class="' + (t === R.view ? 'on' : '') + '">' + TFNAME[t] + '</button>'; }).join('') + '</span>' +
+      '<span class="br-tfs">' + TFS.map(function (t) { const ok = hasTf(t); return '<button data-view="' + t + '" class="' + (t === R.view ? 'on' : '') + '"' + (ok ? '' : ' disabled title="' + (R.m === 'fut' ? 'Futures: daily and weekly only' : 'No ' + TFNAME[t] + ' data for this date (NSE 5m/15m only exist for recent days)') + '"') + '>' + TFNAME[t] + '</button>'; }).join('') + '</span>' +
       '<span class="br-tools">' +
       [['trend', '╱', 'Trend line'], ['hline', '━', 'Horizontal line'], ['hray', '→', 'Horizontal ray'], ['rect', '▭', 'Zone'], ['ruler', '📏', 'Measure: % and bars'], ['text', 'T', 'Text note'], ['erase', '⌫', 'Delete a drawing (tap it)']]
         .map(function (x) { return '<button data-tool="' + x[0] + '" title="' + x[2] + '" aria-label="' + x[2] + '">' + x[1] + '</button>'; }).join('') +
@@ -235,8 +328,8 @@ window.MP = window.MP || {};
       '<div class="br-head" id="brhead"></div>' +
       '<div class="br-chart" id="brchart"></div>' +
       '<div class="br-ctrl">' +
-      '<button id="brback" title="Step back (←)">◀ Back</button>' +
-      '<button id="brnext" class="pri" title="Next bar (→)">Next ▶</button>' +
+      '<button id="brback" title="Step back one bar of this timeframe (←)">◀ Back</button>' +
+      '<button id="brnext" class="pri" title="Next bar of this timeframe (→)">Next ▶</button>' +
       '<button id="brplay" title="Play or pause (space)">▶ Play</button>' +
       '<select id="brspeed" aria-label="Speed">' + [1, 2, 3, 5, 7, 10].map(function (x) { return '<option value="' + x + '"' + (x === p.speed ? ' selected' : '') + '>' + x + 'x</option>'; }).join('') + '</select>' +
       '<button id="brjump" title="Jump to the event (unlocks after your call)">Jump to event</button>' +
@@ -249,21 +342,23 @@ window.MP = window.MP || {};
 
     if (chart) { try { chart.remove(); } catch (e) {} chart = null; }
     if (drawer) { drawer.destroy(); drawer = null; }
+    curBars = [];
     const el = $('#brchart');
     chart = LW.createChart(el, chartOpts());
     cs = chart.addSeries(LW.CandlestickSeries, { priceFormat: { type: 'custom', minMove: 0.0001, formatter: fmtP }, upColor: '#16a34a', downColor: '#e11d48', borderVisible: false, wickUpColor: '#16a34a', wickDownColor: '#e11d48' });
     vs = chart.addSeries(LW.HistogramSeries, { priceFormat: { type: 'custom', minMove: 1, formatter: function (v) { return v >= 1e9 ? (v / 1e9).toFixed(1) + 'B' : v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'K' : String(Math.round(v)); } }, color: '#94a3b8', priceLineVisible: false, lastValueVisible: false }, 1);
     try { chart.panes()[1].setHeight(70); } catch (e) {}
     markersApi = LW.createSeriesMarkers ? LW.createSeriesMarkers(cs, []) : null;
+    chart.subscribeClick(onChartClick);
     drawer = MP.replayDraw.attach({
       el: el, chart: chart, series: cs, xOfTime: xOfTime, timeOfX: timeOfX,
       label: function (a, b) { return ((b.p / a.p - 1) * 100).toFixed(2) + '% · ' + barsBetween(a.t, b.t) + ' bars'; },
       list: function () { return R.drawings; }, save: function (l) { R.drawings = l; },
       onTool: function (t) { document.querySelectorAll('[data-tool]').forEach(function (b) { b.classList.toggle('on', b.dataset.tool === t); }); }
     });
-    ensureView(R.view).then(function () { setData(true); });
+    refresh(true);
 
-    main.querySelectorAll('[data-view]').forEach(function (b) { b.onclick = function () { switchView(b.dataset.view); }; });
+    main.querySelectorAll('[data-view]').forEach(function (b) { b.onclick = function () { if (!b.disabled) switchView(b.dataset.view); }; });
     main.querySelectorAll('[data-tool]').forEach(function (b) { b.onclick = function () { drawer.setTool(drawer.tool() === b.dataset.tool ? null : b.dataset.tool); }; });
     $('#brclear').onclick = function () { if (R.drawings.length) { R.drawings = []; toast('Drawings cleared'); } };
     $('#brauto').onclick = function () { chart.priceScale('right').applyOptions({ autoScale: true }); chart.timeScale().scrollToRealTime(); };
@@ -279,13 +374,13 @@ window.MP = window.MP || {};
     $('#brspeed').onchange = function () { setPref('speed', +this.value); if (playT) { togglePlay(); togglePlay(); } };
     $('#brjump').onclick = function () {
       if (!canJump()) { toast('Make your call first. Jump unlocks after it.'); return; }
-      if (R.cur < R.e) { R.cur = R.e; setData(false); afterStep(); }
+      if (R.T < R.Te) goTo(R.Te);
     };
     $('#brend').onclick = function () {
       if (!R.call && !R.done) { if (!confirmInline()) return; }
-      stopPlay(); R.cur = R.end; setData(false); afterStep();
+      stopPlay(); goTo(R.tEnd);
     };
-    renderHead(); renderSide(); updateCount();
+    renderHead(); renderSide();
   }
   /* The End button without a call: first press warns, second press goes. */
   function confirmInline() {
@@ -297,77 +392,87 @@ window.MP = window.MP || {};
   }
   function canJump() { return !!R.call || R.done || prefs().jumpAnytime; }
 
-  function ensureView(V) {
-    if (V === R.tf || R.native[V]) return Promise.resolve();
-    $('#brcount').textContent = 'Loading ' + TFNAME[V] + '…';
-    return API.series(R.m, R.c.s, V, R.base[R.s].t, 0).then(function (s) { R.native[V] = s; }, function () { R.native[V] = []; });
-  }
   function switchView(V) {
-    ensureView(V).then(function () {
-      R.view = V;
-      document.querySelectorAll('[data-view]').forEach(function (b) { b.classList.toggle('on', b.dataset.view === V); });
-      chart.applyOptions(chartOpts());
-      setData(true);
-    });
+    if (busy) return;
+    R.view = V;
+    document.querySelectorAll('[data-view]').forEach(function (b) { b.classList.toggle('on', b.dataset.view === V); });
+    chart.applyOptions(chartOpts());
+    refresh(true);
   }
-
-  function setData(fit) {
-    curBars = viewBars(R.view);
-    const up = 'rgba(22,163,74,.45)', dn = 'rgba(225,29,72,.45)';
-    cs.setData(curBars.map(function (b) { return { time: b.t, open: b.o, high: b.h, low: b.l, close: b.c }; }));
-    vs.setData(curBars.map(function (b) { return { time: b.t, value: b.v || 0, color: b.c >= b.o ? up : dn }; }));
-    if (fit) {
-      const n = curBars.length;
-      chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - 120), to: n + 12 });
-    }
-    drawLines();
-    updateCount();
-  }
-  function stepForward() {
-    const before = curBars.length;
-    R.cur++;
-    const nb = viewBars(R.view);
-    if (nb.length >= before && nb.length - before <= 1) {
-      curBars = nb;
-      const b = nb[nb.length - 1];
-      cs.update({ time: b.t, open: b.o, high: b.h, low: b.l, close: b.c });
-      vs.update({ time: b.t, value: b.v || 0, color: b.c >= b.o ? 'rgba(22,163,74,.45)' : 'rgba(225,29,72,.45)' });
+  /* Redraw the chart for R.view at R.T. */
+  function refresh(fit) {
+    busy = true;
+    const rep = R;
+    $('#brcount').textContent = 'Loading…';
+    return barsAt(R.view, R.T).then(function (bars) {
+      busy = false;
+      if (rep !== R || !chart) return;
+      const prevN = curBars.length, prevLast = curBars.length && curBars[curBars.length - 1].t;
+      curBars = bars;
+      const up = 'rgba(22,163,74,.45)', dn = 'rgba(225,29,72,.45)';
+      const quick = !fit && prevN && bars.length >= prevN && bars.length - prevN <= 1 && bars[prevN - 1] && bars[prevN - 1].t === prevLast;
+      if (quick) {
+        const b = bars[bars.length - 1];
+        if (bars.length > prevN) { const pb = bars[prevN - 1]; cs.update({ time: pb.t, open: pb.o, high: pb.h, low: pb.l, close: pb.c }); vs.update({ time: pb.t, value: pb.v || 0, color: pb.c >= pb.o ? up : dn }); }
+        cs.update({ time: b.t, open: b.o, high: b.h, low: b.l, close: b.c });
+        vs.update({ time: b.t, value: b.v || 0, color: b.c >= b.o ? up : dn });
+      } else {
+        cs.setData(bars.map(function (b) { return { time: b.t, open: b.o, high: b.h, low: b.l, close: b.c }; }));
+        vs.setData(bars.map(function (b) { return { time: b.t, value: b.v || 0, color: b.c >= b.o ? up : dn }; }));
+      }
+      if (fit) { const n = bars.length; chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - 120), to: n + 12 }); }
       drawLines(); updateCount();
-    } else setData(false);
+    }, function (err) { busy = false; toast('Could not load candles: ' + (err.message || err)); stopPlay(); });
   }
+  /* Next / back: one bar of the timeframe on screen. */
   function step(n) {
-    if (!R || R.done && n > 0) return;
+    if (!R || busy || (R.done && n > 0)) return Promise.resolve();
+    const tf = R.view, s = ser(tf);
+    let T;
     if (n > 0) {
-      if (R.cur >= R.end) return;
-      stepForward(); afterStep();
+      if (R.T >= R.tEnd) return Promise.resolve();
+      const i = doneCount(s, tf, R.T);
+      if (i >= s.bars.length) { return ensure(tf, R.T, R.T + 3 * G.SEC[tf]).then(function () { if (doneCount(s, tf, R.T) < s.bars.length) return step(1); stopPlay(); toast('No more candles.'); }); }
+      T = endOf(s, tf, i);
     } else {
-      const floor = R.call ? R.call.at : R.s;
-      if (R.cur <= floor) { toast(R.call ? 'You cannot step back past your call.' : 'This is where the replay starts.'); return; }
-      R.cur--; setData(false); afterStep();
+      const floor = R.call ? R.call.T : R.T0;
+      if (R.T <= floor) { toast(R.call ? 'You cannot step back past your call.' : 'This is where the replay starts.'); return Promise.resolve(); }
+      const i = doneCount(s, tf, R.T);
+      T = i >= 2 ? endOf(s, tf, i - 2) : floor;
+      if (T >= R.T) T = floor;
+      T = Math.max(T, floor);
     }
+    return goTo(Math.min(T, R.tEnd));
+  }
+  function goTo(T) {
+    R.T = T;
+    return refresh(false).then(afterStep);
   }
   function afterStep() {
-    if (R.call && !R.call.closed) simulate();
-    if (R.cur >= R.end && !R.done) reveal();
-    else renderSide(true);
+    const next = R.call && !R.call.closed ? simulate() : Promise.resolve();
+    return next.then(function () {
+      if (R.T >= R.tEnd && !R.done) reveal();
+      else { renderSide(true); drawLines(); }
+    });
   }
   function togglePlay() {
     if (playT) { stopPlay(); return; }
     const sp = +($('#brspeed').value || 3);
-    playT = setInterval(function () { if (!R || R.cur >= R.end || R.done) { stopPlay(); return; } step(1); }, 1000 / sp);
+    playT = setInterval(function () { if (!R || R.T >= R.tEnd || R.done) { stopPlay(); return; } if (!busy) step(1); }, 1000 / sp);
     $('#brplay').textContent = '❚❚ Pause';
   }
   function stopPlay() { if (playT) clearInterval(playT); playT = null; const b = $('#brplay'); if (b) b.textContent = '▶ Play'; }
   function updateCount() {
     const el = $('#brcount'); if (!el || !R) return;
-    el.textContent = 'Bar ' + (R.cur - R.s) + (R.done ? ' · revealed' : '');
+    const s = ser(R.tf);
+    el.textContent = 'Bar ' + (doneCount(s, R.tf, R.T) - 1 - R.si) + ' (' + TFNAME[R.tf] + ')' + (R.done ? ' · revealed' : '');
   }
   function renderHead() {
     const h = $('#brhead'); if (!h) return;
     const c = R.c;
     h.innerHTML = (R.eye || R.done)
-      ? '<b>' + esc(symName(R.m, c.s)) + '</b> · ' + TFNAME[R.tf] + ' · start ' + esc(fmtDate(R.base[R.s].t, R.m, R.tf)) + (c.sh ? ' <span class="badge warn" title="NSE 5m/15m history is only what has been archived so far">short history</span>' : '')
-      : '<b>Hidden chart</b> · ' + TFNAME[R.tf] + ' · prices as % from the first bar\'s close' + (R.scen !== 'random' ? ' · you picked: ' + esc(SCEN[R.scen]) + ' (with ' + R.decoyP + '% look-alikes)' : '');
+      ? '<b>' + esc(symName(R.m, c.s)) + '</b> · setup found on ' + TFNAME[R.tf] + ' · start ' + esc(fmtDate(R.T0, R.m, '1h')) + (c.sh ? ' <span class="badge warn" title="NSE 5m/15m history is only what has been archived so far">short history</span>' : '')
+      : '<b>Hidden chart</b> · setup found on ' + TFNAME[R.tf] + ' · prices as % from the starting price' + (R.scen !== 'random' ? ' · you picked: ' + esc(SCEN[R.scen]) + ' (with ' + R.decoyP + '% look-alikes)' : '');
   }
 
   function drawLines() {
@@ -389,15 +494,17 @@ window.MP = window.MP || {};
     if (R.done) add(R.c.v, '#a855f7', LABEL[R.c.l], LW.LineStyle.Solid);
     const mk = [];
     if (R.call && R.call.res && R.call.res.filled) {
-      const fb = R.base[R.call.at + 1 + R.call.res.fillI];
-      if (fb) mk.push({ time: G.bucket(fb.t, R.view, API.kind(R.m)), position: R.call.order.dir === 'long' ? 'belowBar' : 'aboveBar', color: '#2563eb', shape: R.call.order.dir === 'long' ? 'arrowUp' : 'arrowDown', text: 'in' });
+      const sb = R.call.simBars || [];
+      const fb = sb[R.call.res.fillI];
+      if (fb) mk.push({ time: viewTime(fb.t), position: R.call.order.dir === 'long' ? 'belowBar' : 'aboveBar', color: '#2563eb', shape: R.call.order.dir === 'long' ? 'arrowUp' : 'arrowDown', text: 'in' });
       if (R.call.res.exitI >= 0 && R.call.res.how !== 'open at end') {
-        const xb = R.base[R.call.at + 1 + R.call.res.exitI];
-        if (xb) mk.push({ time: G.bucket(xb.t, R.view, API.kind(R.m)), position: 'aboveBar', color: '#64748b', shape: 'circle', text: R.call.res.how });
+        const xb = sb[R.call.res.exitI];
+        if (xb) mk.push({ time: viewTime(xb.t), position: 'aboveBar', color: '#64748b', shape: 'circle', text: R.call.res.how });
       }
     }
-    if (R.done) mk.push({ time: G.bucket(R.base[R.e].t, R.view, API.kind(R.m)), position: 'aboveBar', color: '#a855f7', shape: 'square', text: 'event' });
+    if (R.done) mk.push({ time: viewTime(R.c.t), position: 'aboveBar', color: '#a855f7', shape: 'square', text: 'event' });
     mk.sort(function (a, b) { return a.time - b.time; });
+    for (let i = mk.length - 1; i > 0; i--) if (mk[i].time === mk[i - 1].time && mk[i].text === mk[i - 1].text) mk.splice(i, 1);
     if (markersApi) markersApi.setMarkers(mk.filter(function (m) { return m.time <= curBars[curBars.length - 1].t; }));
   }
 
@@ -406,12 +513,19 @@ window.MP = window.MP || {};
     if (!R.draft) R.draft = { call: null, dir: null, conv: null, note: '', order: { type: 'market', entry: null, stop: null, target: null, expiry: prefs().expiry } };
     return R.draft;
   }
-  function last() { return R.base[R.cur]; }
+  /* Price now = close of the latest (possibly still running) bar on screen.
+     ATR and "last 5 bars" use the timeframe on screen. */
+  function last() { return curBars[curBars.length - 1]; }
+  function atrNow() {
+    if (!curBars.length) return 0;
+    const a = D.atr(curBars.slice(-200), 14);
+    return a[a.length - 1] || (last().h - last().l);
+  }
   function swingStop(dir) {
-    const a = atrNow(), b = R.base.slice(Math.max(0, R.cur - 4), R.cur + 1);
+    const a = atrNow(), b = curBars.slice(-5);
     return dir === 'long' ? Math.min.apply(null, b.map(function (x) { return x.l; })) - 0.1 * a : Math.max.apply(null, b.map(function (x) { return x.h; })) + 0.1 * a;
   }
-  function entryPrice(o) { return o.type === 'market' ? last().c : o.entry; }
+  function entryPrice(o) { return o.type === 'market' ? (last() ? last().c : null) : o.entry; }
   function checks(d) {
     const o = d.order, out = [], a = atrNow();
     const en = entryPrice(o);
@@ -466,7 +580,7 @@ window.MP = window.MP || {};
         '<div class="br-quick"><button data-q="swing">Beyond last 5 bars</button><button data-q="atr1">1 ATR</button><button data-q="atr15">1.5 ATR</button></div>' +
         field('target', 'Target', o.target) +
         '<div class="br-quick"><button data-q="r2">2R</button><button data-q="r3">3R</button></div>' +
-        (o.type !== 'market' ? '<div class="br-row"><span>Cancel if not filled in</span><input id="brexp" type="number" min="1" max="200" value="' + (o.expiry || 10) + '"> bars</div>' : '')
+        (o.type !== 'market' ? '<div class="br-row"><span>Cancel if not filled in</span><input id="brexp" type="number" min="1" max="200" value="' + (o.expiry || 10) + '"> ' + TFNAME[R.simTf] + ' bars</div>' : '')
         : '') +
       '<div class="br-row br-col"><span>How convinced are you?</span><div class="br-opts br-conv">' +
       CONV.map(function (c) { return '<button data-conv="' + c.k + '" class="' + (d.conv === c.k ? 'on' : '') + '">' + c.name + '</button>'; }).join('') + '</div></div>' +
@@ -531,24 +645,29 @@ window.MP = window.MP || {};
     if (!c.ok) return;
     const o = JSON.parse(JSON.stringify(d.order));
     if (o.type === 'market') o.entry = last().c; /* planned; actual fill = next open */
-    R.call = { call: d.call, dir: d.dir, conv: d.conv, note: d.note, order: Object.assign(o, { dir: d.dir }), at: R.cur, late: R.cur >= R.e, view: R.view };
-    if (d.call !== 'none' && d.call !== 'chop') simulate();
+    R.call = { call: d.call, dir: d.dir, conv: d.conv, note: d.note, order: Object.assign(o, { dir: d.dir }), T: R.T, late: R.T >= R.Te, view: R.view };
     picking = null;
-    renderSide(); drawLines();
+    simulate().then(function () { renderSide(); drawLines(); });
     toast('Call locked. Step on to see it play out. Jump to event is unlocked.');
   }
+  /* Trades are checked on the setup's timeframe, or 1H for 4H/1D/1W setups (futures: 1D),
+     using the bars after the call up to now (or until you closed it). */
   function simulate() {
     const k = R.call;
-    if (!k || k.call === 'none' || k.call === 'chop') return;
-    const stop = k.closedAt != null ? k.closedAt : R.cur;
-    const bars = R.base.slice(k.at + 1, stop + 1);
-    let res = SIM.run(k.order, bars);
-    if (k.closedAt != null && res.filled && (res.exitI < 0 || res.how === 'open at end')) {
-      const L = k.order.dir === 'long', px = R.base[k.closedAt].c;
-      res = Object.assign({}, res, { exit: px, exitI: bars.length - 1, how: 'closed by you', r: (L ? px - res.fill : res.fill - px) / Math.abs(k.order.entry - k.order.stop) });
-    }
-    k.res = res;
-    if (res.how === 'stop' || res.how === 'target' || /cancel/.test(res.how) || res.how === 'closed by you') k.closed = true;
+    if (!k || k.call === 'none' || k.call === 'chop') return Promise.resolve();
+    const until = k.closedAt != null ? k.closedAt : R.T, tf = R.simTf;
+    return ensure(tf, k.T - G.SEC[tf], until).then(function (s) {
+      const n = doneCount(s, tf, until);
+      const bars = s.bars.slice(0, n).filter(function (b) { return b.t >= k.T; });
+      k.simBars = bars;
+      let res = SIM.run(k.order, bars);
+      if (k.closedAt != null && res.filled && (res.exitI < 0 || res.how === 'open at end')) {
+        const L = k.order.dir === 'long', px = k.closePx != null ? k.closePx : bars[bars.length - 1].c;
+        res = Object.assign({}, res, { exit: px, exitI: bars.length - 1, how: 'closed by you', r: (L ? px - res.fill : res.fill - px) / Math.abs(k.order.entry - k.order.stop) });
+      }
+      k.res = res;
+      if (res.how === 'stop' || res.how === 'target' || /cancel/.test(res.how) || res.how === 'closed by you') k.closed = true;
+    });
   }
   function lockedHtml() {
     const k = R.call, r = k.res;
@@ -564,11 +683,11 @@ window.MP = window.MP || {};
       (trade ? '<p class="small">' + k.order.type + ' entry ' + fmtP(k.order.entry) + ' · stop ' + fmtP(k.order.stop) + ' · target ' + fmtP(k.order.target) + '</p><p>' + st + '</p>' +
         (r && r.filled && !k.closed ? '<button id="brclose" class="btn ghost">Close the trade now</button>' : '') +
         (r && !r.filled && !k.closed ? '<button id="brcancel" class="btn ghost">Cancel the order</button>' : '') : '<p class="muted">No position. Step on or press End to see what happened.</p>') +
-      '<p class="muted small">The reveal comes ' + FOLLOW + ' bars after the event. Press End to go straight there.</p>';
+      '<p class="muted small">The reveal comes ' + FOLLOW + ' ' + TFNAME[R.tf] + ' bars after the event. Press End to go straight there. Fills and exits are checked on ' + TFNAME[R.simTf] + ' bars.</p>';
   }
   function bindLocked() {
-    const c = $('#brclose'); if (c) c.onclick = function () { R.call.closedAt = R.cur; simulate(); renderSide(); drawLines(); };
-    const x = $('#brcancel'); if (x) x.onclick = function () { R.call.closedAt = R.cur; R.call.closed = true; R.call.res = { filled: false, how: 'cancelled by you', r: 0 }; renderSide(); };
+    const c = $('#brclose'); if (c) c.onclick = function () { R.call.closedAt = R.T; R.call.closePx = last().c; simulate().then(function () { renderSide(); drawLines(); }); };
+    const x = $('#brcancel'); if (x) x.onclick = function () { R.call.closedAt = R.T; R.call.closed = true; R.call.res = { filled: false, how: 'cancelled by you', r: 0 }; renderSide(); };
   }
 
   /* ================= reveal ================= */
@@ -589,17 +708,16 @@ window.MP = window.MP || {};
   }
   function reveal() {
     stopPlay();
-    if (R.call && !R.call.closed) simulate();
     R.done = true; R.eye = true;
-    const k = R.call || { call: 'none', dir: null, conv: null, nocall: true, at: R.end, late: false };
+    const k = R.call || { call: 'none', dir: null, conv: null, nocall: true, late: false };
     const directional = ['chop', 'decoy'].indexOf(R.c.l) < 0;
     const right = D.isRight(R.c.l, k.call, k.dir) && !(k.late && directional);
     const rep = {
-      id: R.id, at: R.at, done: Date.now(), m: R.m, s: R.c.s, tf: R.tf, ev: R.c.t, st: R.base[R.s].t, lab: R.c.l, how: R.c.how || null, src: R.c.src,
+      id: R.id, at: R.at, done: Date.now(), m: R.m, s: R.c.s, tf: R.tf, ev: R.c.t, st: R.T0, lab: R.c.l, how: R.c.how || null, src: R.c.src,
       scen: R.scen, call: k.call, dir: k.dir, conv: k.conv, nocall: !!k.nocall, late: !!k.late, ok: right,
       r: k.res && k.res.filled ? +k.res.r.toFixed(3) : 0, exit: k.res ? k.res.how : null, type: k.order ? k.order.type : null,
       rr: k.order && k.order.target != null ? +(Math.abs(k.order.target - k.order.entry) / Math.abs(k.order.entry - k.order.stop)).toFixed(2) : null,
-      note: k.note || '', ctf: k.view || R.tf, bars: (k.at != null ? k.at - R.s : null)
+      note: k.note || '', ctf: k.view || R.tf, callT: k.T || null
     };
     R.rep = rep;
     saveRep(rep);
@@ -643,18 +761,18 @@ window.MP = window.MP || {};
       '<h1>Bar Replay</h1>' +
       '<p class="lead">A real chart with the name, dates and prices hidden. Step through it bar by bar, spot the setup, and make your call before the move: sweep, breakout, failed breakout, chop or no trade.</p>' +
       '<label>Market<select id="sm">' + Object.keys(MARKETS).map(function (k) { return '<option value="' + k + '"' + (k === p.market ? ' selected' : '') + '>' + MARKETS[k] + '</option>'; }).join('') + '</select></label>' +
-      '<label>Timeframe<select id="stf">' + TFS.map(function (t) { return '<option value="' + t + '"' + (t === p.tf ? ' selected' : '') + (tfs.indexOf(t) < 0 ? ' disabled' : '') + '>' + TFNAME[t] + '</option>'; }).join('') + '</select></label>' +
+      '<label>Setup found on<select id="stf"><option value="any"' + (p.stf === 'any' ? ' selected' : '') + '>Any timeframe (recommended)</option>' + TFS.map(function (t) { return '<option value="' + t + '"' + (t === p.stf ? ' selected' : '') + (tfs.indexOf(t) < 0 ? ' disabled' : '') + '>' + TFNAME[t] + ' only</option>'; }).join('') + '</select></label>' +
+      '<p class="muted small">Every chart can switch between all timeframes (5m to 1W) while you replay; this only picks where the setup was found. Futures have daily and weekly only; NSE 5m and 15m exist only for recent days.</p>' +
       '<label>Scenario<select id="ssc">' + Object.keys(SCEN).map(function (k) { return '<option value="' + k + '"' + (k === p.scen ? ' selected' : '') + '>' + SCEN[k] + '</option>'; }).join('') + '</select></label>' +
       '<label>Look-alikes <b id="sdv">' + p.decoy + '%</b><input id="sd" type="range" min="0" max="80" step="10" value="' + p.decoy + '"></label>' +
       '<p class="muted small">Look-alikes are charts at the same kind of level where something else happened (or nothing did), so picking a scenario does not give the answer away. With Random they are charts where nothing tradeable happened. Your real score is Random.</p>' +
       '<label class="chk"><input id="seye" type="checkbox"' + (p.eye ? ' checked' : '') + '> Show symbol, dates and prices (you can also flip this with 👁 on the chart)</label>' +
       '<label class="chk"><input id="sjump" type="checkbox"' + (p.jumpAnytime ? ' checked' : '') + '> Allow "Jump to event" before my call (gives the setup away)</label>' +
-      (marketOf(p.market) === 'nse' && (p.tf === '5m' || p.tf === '15m') ? '<p class="note small">NSE 5m and 15m: Yahoo only gives the last 60 days, so these charts have less than a year of history before them. The site saves new days every night, so this grows. 5m covers Nifty, Bank Nifty and 10 big stocks.</p>' : '') +
       '<p><button id="sgo" class="btn">Start replay</button></p>' +
       '<p class="muted small">Keys: → next bar, ← back, space play/pause, Esc stop drawing.</p>' +
       '</div>';
-    $('#sm').onchange = function () { setPref('market', this.value); const t = tfsFor(marketOf(this.value)); if (t.indexOf(prefs().tf) < 0) setPref('tf', '1d'); renderSetup(); };
-    $('#stf').onchange = function () { setPref('tf', this.value); renderSetup(); };
+    $('#sm').onchange = function () { setPref('market', this.value); const t = tfsFor(marketOf(this.value)); if (prefs().stf !== 'any' && t.indexOf(prefs().stf) < 0) setPref('stf', 'any'); renderSetup(); };
+    $('#stf').onchange = function () { setPref('stf', this.value); };
     $('#ssc').onchange = function () { setPref('scen', this.value); };
     $('#sd').oninput = function () { $('#sdv').textContent = this.value + '%'; setPref('decoy', +this.value); };
     $('#seye').onchange = function () { setPref('eye', this.checked); };
@@ -678,9 +796,6 @@ window.MP = window.MP || {};
     else if (h === 'rules') renderRules();
     else renderSetup();
   }
-  /* subscribe click after each renderPlay */
-  const _rp = renderPlay;
-  renderPlay = function () { _rp(); if (chart) chart.subscribeClick(onChartClick); };
   document.addEventListener('keydown', function (e) {
     if (location.hash !== '#play' || !R || /INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName)) return;
     if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }

@@ -40,24 +40,24 @@
   "chop": 15
  },
  "nse-1d": {
-  "decoy": 1075,
-  "sweep-high": 639,
-  "breakout-up": 601,
-  "failed-down": 541,
-  "breakdown": 422,
-  "sweep-low": 587,
-  "failed-up": 541,
-  "chop": 30
+  "sweep-low": 341,
+  "decoy": 608,
+  "failed-up": 284,
+  "failed-down": 335,
+  "breakout-up": 303,
+  "breakdown": 255,
+  "sweep-high": 374,
+  "chop": 23
  },
  "nse-1w": {
-  "sweep-low": 104,
-  "failed-up": 103,
-  "breakout-up": 124,
-  "decoy": 205,
-  "failed-down": 86,
-  "sweep-high": 123,
-  "breakdown": 67,
-  "chop": 13
+  "failed-up": 49,
+  "sweep-high": 71,
+  "breakout-up": 51,
+  "decoy": 115,
+  "failed-down": 53,
+  "sweep-low": 58,
+  "breakdown": 48,
+  "chop": 8
  },
  "fut-1d": {
   "sweep-low": 6,

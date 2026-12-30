@@ -119,7 +119,7 @@ window.MP = window.MP || {};
     h += '<p class="muted small">Each cell: reps · hit rate · average conviction (5 = very convinced, 1 = just a guess).</p>';
 
     h += '<h2>By scenario</h2>' + table(['True outcome', 'Reps', 'Hit rate', 'Avg R', 'Total R'], groupRows(list, function (r) { return r.lab; }, function (k) { return app.esc(app.LABEL[k]); }));
-    h += '<h2>By timeframe</h2>' + table(['Timeframe', 'Reps', 'Hit rate', 'Avg R', 'Total R'], groupRows(list, function (r) { return r.tf; }, function (k) { return app.TFNAME[k]; }));
+    h += '<h2>By setup timeframe</h2>' + table(['Found on', 'Reps', 'Hit rate', 'Avg R', 'Total R'], groupRows(list, function (r) { return r.tf; }, function (k) { return app.TFNAME[k]; }));
     h += '<h2>By market</h2>' + table(['Market', 'Reps', 'Hit rate', 'Avg R', 'Total R'], groupRows(list, function (r) { return r.m; }, function (k) { return { nse: 'NSE', crypto: 'Crypto', fut: 'Futures' }[k] || k; }));
     /* what you called vs what happened */
     const calls = ['sweep long', 'sweep short', 'breakout long', 'breakout short', 'fail long', 'fail short', 'chop', 'none'];
@@ -154,10 +154,10 @@ window.MP = window.MP || {};
       '<li>Every event has at least a year of history before it (NSE 5m/15m: only what has been archived so far, marked "short history").</li>' +
       '<li>Charts with a gap over 20% near the event are skipped (Yahoo NSE data is not adjusted for splits and bonuses).</li>' +
       '<li>A call made after the event bar is shown counts as late, and a late directional call counts as wrong.</li>' +
-      '<li>You can switch to a bigger timeframe at any time. Its last bar is built only from the bars you have seen.</li></ul>' +
+      '<li>Every chart can switch between all timeframes at any time (futures: daily and weekly; NSE 5m/15m only for recent days). Next and Back move one bar of the timeframe on screen. The bar that is still running is built only from smaller bars up to the current moment, so no timeframe shows the future.</li><li>NSE charts come only from the last ~2 years, where hourly data exists, so 1H to 1W always work.</li><li>Stats group reps by the timeframe the setup was found on.</li></ul>' +
       '<h3>How trades fill</h3><ul>' +
       '<li><b>Market:</b> the next bar\'s open. <b>Limit</b> (buy below / sell above the price now): fills when price trades back to it. <b>Stop</b> (buy above / sell below): fills when price breaks through it. A gap past the entry fills at the open.</li>' +
-      '<li>If a bar touches both the stop and the target, the stop counts. A gap past the stop exits at the open (worse than -1 R).</li>' +
+      '<li>Fills and exits are checked on the setup\'s timeframe, or on 1H bars for 4H, 1D and 1W setups (futures: daily).</li><li>If a bar touches both the stop and the target, the stop counts. A gap past the stop exits at the open (worse than -1 R).</li>' +
       '<li>Orders not filled within the bars you set are cancelled (0 R). A trade still open at the reveal is closed at the last close.</li>' +
       '<li>R = profit ÷ (fill − stop). No brokerage or slippage.</li></ul>' +
       '<h3>Data</h3><ul><li>Crypto: Binance public candles, loaded by your browser and kept on this device.</li>' +

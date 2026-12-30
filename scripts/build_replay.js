@@ -13,6 +13,8 @@
      archive holds, at least 400 bars, marked short history)
    - no bar from 80 bars before to 10 after the event gaps more than 20% (unadjusted
      splits/bonuses in Yahoo data)
+   - NSE 1H-1W: at least 20 bars before the event lie inside the hourly data (about the
+     last 2 years), so the page can switch between every timeframe
    - at most CAP events per symbol, timeframe and label (seeded random sample), so the
      files stay small. */
 const fs = require('fs'), path = require('path');
@@ -94,12 +96,15 @@ async function yahooDaily(sym) {
 }
 
 function round(x) { return +x.toPrecision(7); }
-function pick(events, cs, sym, tf, minHist, out, shortHist) {
+function pick(events, cs, sym, tf, minHist, out, shortHist, h1) {
   const minT = cs.length ? cs[0].t + minHist : 0;
   const by = {};
   events.forEach(function (e) {
     if (cs[e.i].t < minT || e.i < 80) return;
     if (shortHist && e.i < 400) return;
+    /* NSE: the replay window must sit where hourly data exists, so every timeframe from
+       1H to 1W can be shown (at least 20 bars of this timeframe before the event). */
+    if (h1 != null && cs[e.i - 20].t < h1) return;
     for (let m = Math.max(1, e.i - 80); m <= Math.min(cs.length - 1, e.i + 10); m++) {
       if (Math.abs(cs[m].o / cs[m - 1].c - 1) > 0.2) return;
     }
@@ -114,6 +119,7 @@ function pick(events, cs, sym, tf, minHist, out, shortHist) {
       if (e.how) o.how = e.how;
       if (e.hi != null) { o.hi = round(e.hi); o.lo = round(e.lo); }
       if (shortHist) o.sh = 1;
+      if (h1 != null) o.h1 = h1;
       out.push(o);
     });
   });
@@ -162,7 +168,9 @@ function write(market, tf, list) {
         if (!fs.existsSync(f)) continue;
         cs = loadMarket(f, src);
         if (tf !== src) cs = G.aggregate(cs, tf, 'nse');
-        pick(D.scan(cs, { tf: tf, tz: 330 }), cs, sym, tf, YEAR, out);
+        const h1f = path.join(ROOT, 'data/market/1h', sym + '.js');
+        if (!fs.existsSync(h1f)) continue;
+        pick(D.scan(cs, { tf: tf, tz: 330 }), cs, sym, tf, YEAR, out, false, loadMarket(h1f, '1h')[0].t);
       }
       summary['nse-' + tf] = write('nse', tf, out);
     }
