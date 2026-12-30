@@ -33,6 +33,7 @@ MP.tr = MP.tr || {};
   function yahooSym(inst) {
     if (inst.m === 'NSE') return inst.sym.indexOf('.') > 0 || inst.sym[0] === '^' ? inst.sym : inst.sym + '.NS';
     if (inst.m === 'US') return inst.sym;
+    if (inst.m === 'CMDTY') return (R.CMDTY[inst.sym] || {}).y || null;
     return null;
   }
   function undYahoo(und) { return R.INDEX[und] ? R.INDEX[und].yahoo : und + '.NS'; }
@@ -70,9 +71,24 @@ MP.tr = MP.tr || {};
         });
       });
       if (inst.m === 'NSE' || inst.m === 'US') return yahooQuote(yahooSym(inst));
+      if (inst.m === 'CMDTY') return cmdtyQuote(inst);
       if (inst.m === 'NFO') return nseDerivative(inst);
       return Promise.reject(new Error('No free price source for MCX. Type the price from your broker app or mcxindia.com.'));
     }
+  }
+  /* USD -> INR rate (Yahoo INR=X), cached 10 minutes */
+  function usdInr() { return cached('fx:INR', function () { return yahooQuote('INR=X').then(function (q) { return q.price; }); }, 600000); }
+  function fxFor(inst) { return inst.cur === 'INR' ? usdInr() : Promise.resolve(1); }
+  function cmdtyQuote(inst) {
+    const sym = yahooSym(inst);
+    if (!sym) return Promise.reject(new Error('Unknown commodity'));
+    return Promise.all([yahooQuote(sym), fxFor(inst)]).then(function (a) {
+      const q = a[0], fx = a[1], k = function (v) { if (v == null || fx === 1) return v; const x = v * fx, d = x >= 10 ? 100 : 10000; return Math.round(x * d) / d; };
+      const contract = q.name ? q.name.replace(/\s*Futures?,?/i, ' ').replace(/\s+/g, ' ').trim() : sym;
+      return Object.assign({}, q, { price: k(q.price), prev: k(q.prev), high: k(q.high), low: k(q.low), h52: k(q.h52), l52: k(q.l52),
+        spark: (q.spark || []).map(function (p) { return [p[0], p[1] * fx]; }), name: '', fx: fx === 1 ? null : fx, contract: contract,
+        src: 'Yahoo Finance, follows ' + contract + ' futures' + (fx !== 1 ? ' × USD/INR ' + fx.toFixed(2) : '') });
+    });
   }
   function needProxy() { return new Error('Prices for this market need the price proxy. Set it up in Settings, or type the price.'); }
   function yahooQuote(sym) {
@@ -98,6 +114,14 @@ MP.tr = MP.tr || {};
   function status(m, now) {
     now = now || Date.now();
     if (m === 'CRYPTO' || m === 'PERP') return { open: true, text: 'Open 24/7' };
+    if (m === 'CMDTY') {
+      /* CME Globex: Sunday 6 PM to Friday 5 PM New York time, with a 5-6 PM break each day. Softs and grains trade shorter hours. */
+      const pp = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(new Date(now));
+      const gg = function (t) { return (pp.filter(function (p) { return p.type === t; })[0] || {}).value; };
+      const mm = +gg('hour') * 60 + +gg('minute'), d = gg('weekday');
+      const o = d !== 'Sat' && !(d === 'Sun' && mm < 1080) && !(d === 'Fri' && mm >= 1020) && !(mm >= 1020 && mm < 1080);
+      return { open: o, text: o ? 'Futures market open (hours differ by commodity)' : 'Futures market closed (most trade Sun 6 PM to Fri 5 PM New York time)' };
+    }
     if (m === 'US') {
       const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(new Date(now));
       const g = function (t) { return (parts.filter(function (p) { return p.type === t; })[0] || {}).value; };
@@ -153,7 +177,9 @@ MP.tr = MP.tr || {};
     }
     const sym = yahooSym(inst);
     if (!sym || !proxy()) return Promise.resolve([]);
-    return yahooCandles(sym, since, Date.now(), age < 6 * 86400e3 ? '1m' : age < 55 * 86400e3 ? '5m' : '1h');
+    const cs = yahooCandles(sym, since, Date.now(), age < 6 * 86400e3 ? '1m' : age < 55 * 86400e3 ? '5m' : '1h');
+    if (inst.m !== 'CMDTY' || inst.cur !== 'INR') return cs;
+    return Promise.all([cs, usdInr()]).then(function (a) { return a[0].map(function (c) { return { t: c.t, o: c.o * a[1], h: c.h * a[1], l: c.l * a[1], c: c.c * a[1] }; }); });
   }
   function yahooCandles(sym, from, to, iv) {
     const p = proxy(); if (!p) return Promise.reject(needProxy());

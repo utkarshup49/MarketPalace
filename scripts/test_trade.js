@@ -132,4 +132,16 @@ t('Expiry dates are Tuesdays', () => {
   R.expiries('NIFTY', 'CE', Date.parse('2026-12-09T05:00:00Z')).forEach(d => assert.equal(new Date(d + 'T00:00:00Z').getUTCDay(), 2));
   assert.deepEqual(R.expiries('BANKNIFTY', 'FUT', Date.parse('2026-12-09T05:00:00Z')), ['2026-12-29', '2027-01-26', '2027-02-23']);
 });
+t('Commodity with no expiry: cash cannot short, margin short at 10%, P&L in account money', () => {
+  const A = { id: 'A', kind: 'india', start: 100000, charges: true };
+  const i = { m: 'CMDTY', sym: 'NATGAS', type: 'SPOT', lot: 1, cur: 'INR' };
+  assert.ok(R.canOpen('india', i, 'CASH', -1));
+  assert.equal(R.canOpen('india', i, 'MARGIN', -1), '');
+  near(R.margin(i, 'MARGIN', 100, 250, { marginPct: 10 }), 2500);
+  const evs = [ev('A', 1, 'dep', { amt: 100000 }),
+    ev('A', 2, 'ord', { oid: 'o1', inst: i, side: -1, qty: 100, ot: 'MKT', px: 250, prod: 'MARGIN', mpct: 10, stop: 260 }), ev('A', 3, 'fill', { oid: 'o1', px: 250 }),
+    ev('A', 4, 'ord', { oid: 'o2', inst: i, side: 1, qty: 100, ot: 'MKT', px: 240, prod: 'MARGIN', ro: true }), ev('A', 5, 'fill', { oid: 'o2', px: 240 })];
+  const s = E.build(A, evs), tr = s.trades[0];
+  near(tr.gross, 1000); near(tr.charges, 25000 * 0.0005 + 24000 * 0.0005); near(tr.R, tr.net / 1000);
+});
 console.log(n + ' checks passed');

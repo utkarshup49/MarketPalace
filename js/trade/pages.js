@@ -24,7 +24,7 @@
     const entry = t.entry || (t.inQ ? t.inV / t.inQ : first.px);
     const q = t.maxQ || t.inQ;
     const coins = inst.m === 'CRYPTO' || inst.m === 'PERP';
-    const qtyTxt = inst.lot > 1 ? (q / inst.lot) + ' lot' + (q / inst.lot === 1 ? '' : 's') + ' × ' + inst.lot + ' = ' + u.qty(q) : u.qty(q) + (coins ? ' ' + (inst.und || inst.sym.replace(/USDT$/, '')) : inst.type === 'EQ' ? ' shares' : '');
+    const qtyTxt = inst.lot > 1 ? (q / inst.lot) + ' lot' + (q / inst.lot === 1 ? '' : 's') + ' × ' + inst.lot + ' = ' + u.qty(q) : u.qty(q) + (coins ? ' ' + (inst.und || inst.sym.replace(/USDT$/, '')) : inst.m === 'CMDTY' ? ' ' + (R.CMDTY[inst.sym] || {}).q : inst.type === 'EQ' ? ' shares' : '');
     const away = function (lvl) {
       if (!lvl || !entry) return '';
       const d = Math.abs(lvl - entry);
@@ -307,6 +307,7 @@
       '<li><b>NSE cash.</b> Delivery (CNC): pay in full, and you can only sell what you hold. Intraday (MIS): 5x leverage (20% margin, SEBI\'s rule), short selling allowed, squared off at 3:20 PM IST at the real 3:20 PM price, plus the broker\'s ₹50 + GST fee.</li>' +
       '<li><b>NSE F&amp;O.</b> Lot sizes: ' + idx + ' (NSE revision from the January 2026 series). NIFTY has weekly options; the others are monthly. Expiry is Tuesday (the last Tuesday for monthly); a holiday moves it a day earlier, which you can set with "Other date". Option buyers pay the premium; option sellers and futures block margin. Expired contracts settle at the index close (options at intrinsic value).</li>' +
       '<li><b>MCX.</b> ' + mcx + '. Margin is an editable % of contract value.</li>' +
+      '<li><b>Commodities (no expiry)</b>, in India and US accounts: energy, metals, grains, softs (cotton, sugar, coffee, cocoa, orange juice, lumber) and livestock. Any quantity, buy in full or on margin (short allowed). The price is Yahoo\'s nearest US futures contract, delayed, and converted at USD/INR in an India account. It is not a true spot price and it can jump on the day the contract rolls, which moves an open position\'s P&amp;L; check the contract named on the quote. Exchange quotes in cents (grains, softs, livestock) are kept as they are and 1 unit = 100 lb or 100 bushels. Fee: 0.05% a side, an estimate of a broker\'s spread.</li>' +
       '<li><b>Crypto.</b> Spot fee 0.1%. Perpetuals: isolated or cross margin, up to 125x on BTC (100x ETH, 50x others), Binance\'s liquidation formula with tier-1 maintenance margin, funding every 8 hours from Binance\'s real history, fees 0.05% market / 0.02% limit.</li>' +
       '<li><b>US.</b> Cash account: long only. Margin account: short selling with 50% margin. Zero commission; SEC fee 0.00206% on sells.</li>' +
       '<li><b>Charges (India).</b> From zerodha.com/charges, Dec 2026: brokerage ₹0 delivery, else ₹20 or 0.03%; STT 0.1% delivery, 0.025% intraday sell, 0.05% futures sell, 0.15% options sell (premium); exchange, SEBI and stamp charges; 18% GST; DP ₹15.34 per stock sold from delivery per day.</li></ul>' +

@@ -59,6 +59,11 @@
           '<label class="f">Expiry<select id="n-exp">' + exps.map(function (d) { return '<option value="' + d + '"' + (d === n.expiry ? ' selected' : '') + '>' + R.shortDate(d) + (isMonthly(d) ? ' (monthly)' : ' (weekly)') + '</option>'; }).join('') + '<option value="other"' + (n.customExp ? ' selected' : '') + '>Other date…</option></select>' +
           (n.customExp ? '<input id="n-cexp" type="date" value="' + esc(n.expiry) + '">' : '') + '<small>Tuesdays; a holiday moves it a day earlier</small></label>' +
           (n.type !== 'FUT' ? '<label class="f">Strike<input id="n-strike" type="number" step="any" value="' + esc(n.strike) + '"><small id="n-atm"></small></label>' : '') + '</div><div id="n-chain"></div>';
+      } else if (m === 'CMDTY') {
+        const cats = {}; Object.keys(R.CMDTY).forEach(function (k) { const c = R.CMDTY[k]; (cats[c.cat] = cats[c.cat] || []).push(k); });
+        h += '<p class="mut" style="font-size:13px;margin:0 0 6px">No expiry or lot to pick: buy or sell any quantity. Prices follow the nearest US futures contract (delayed), so they can jump on the day the contract rolls to the next month.</p>' +
+          Object.keys(cats).map(function (cat) { return '<div class="chips"><span class="mut">' + cat + ':</span>' + cats[cat].map(function (k) { return '<button data-cpick="' + k + '"' + (T.inst && T.inst.sym === k ? ' class="on"' : '') + '>' + esc(R.CMDTY[k].name) + '</button>'; }).join('') + '</div>'; }).join('') +
+          (T.inst ? '<p class="mut" style="font-size:12.5px;margin:6px 0 0">Price in ' + esc(R.cmdtyUnit(T.inst.sym, T.inst.cur)) + '.</p>' : '');
       } else if (m === 'MCX') {
         const c = T.mcx, spec = R.MCX[c.sym];
         h += '<div class="grid2"><label class="f">Commodity<select id="c-sym">' + Object.keys(R.MCX).map(function (k) { return '<option value="' + k + '"' + (c.sym === k ? ' selected' : '') + '>' + R.MCX[k].name + ' (' + k + ', ' + R.MCX[k].size + ')</option>'; }).join('') + '</select><small>Price in ' + spec.unit + '</small></label>' +
@@ -156,27 +161,28 @@
     /* recently traded symbols, per market (newest first) */
     function recent(m) { return ((MP.store.get('ptradeRecent', {}) || {})[m] || []).slice(0, 6); }
     function remember(inst) {
-      if (inst.m === 'NFO' || inst.m === 'MCX') return;
+      if (inst.m === 'NFO' || inst.m === 'MCX' || inst.m === 'CMDTY') return;
       MP.store.update('ptradeRecent', {}, function (r) { r = r || {}; const l = (r[inst.m] || []).filter(function (x) { return x !== inst.sym; }); l.unshift(inst.sym); r[inst.m] = l.slice(0, 8); return r; });
     }
     /* ---- order form ---- */
     function drawOrder() {
       const box = $('#t-ord', main);
       if (!T.inst) { box.innerHTML = '<p class="mut" style="margin:0">Pick an instrument first.</p>'; return; }
-      const i = T.inst, lot = i.lot > 1, perp = i.m === 'PERP', fo = i.m === 'NFO' || i.m === 'MCX';
+      const i = T.inst, lot = i.lot > 1, perp = i.m === 'PERP', fo = i.m === 'NFO' || i.m === 'MCX', cm = i.m === 'CMDTY';
       const spec = perp ? R.perpSpec(i.sym) : null;
-      if (T.mpct == null && fo) T.mpct = R.defaultMarginPct(i);
+      if (T.mpct == null && (fo || cm)) T.mpct = R.defaultMarginPct(i);
       const prods = R.PRODUCTS[i.m];
       let h = '<h3>Order</h3><div class="seg bs" style="margin-bottom:12px"><button data-side="1" class="' + (T.side > 0 ? 'on' : '') + '"' + (exitPos ? ' disabled' : '') + '>Buy' + (perp ? ' / Long' : '') + '</button><button data-side="-1" class="' + (T.side < 0 ? 'on' : '') + '"' + (exitPos ? ' disabled' : '') + '>Sell' + (perp ? ' / Short' : '') + '</button></div>';
       h += '<div class="grid2">';
       h += '<label class="f">Product<select id="o-prod"' + (exitPos ? ' disabled' : '') + '>' + prods.map(function (p) { return '<option value="' + p[0] + '"' + (p[0] === T.prod ? ' selected' : '') + '>' + p[1] + '</option>'; }).join('') + '</select><small>' + prodHelp(i, T.prod) + '</small></label>';
       if (perp) h += '<label class="f">Leverage (max ' + spec.max + 'x)<input id="o-lev" type="number" min="1" max="' + spec.max + '" step="1" value="' + T.lev + '"><small>Margin = position value ÷ leverage</small></label>';
       h += lot ? '<label class="f">Lots<input id="o-lots" type="number" min="1" step="1" inputmode="numeric" value="' + T.lots + '"><small>1 lot = ' + i.lot + (i.m === 'MCX' ? ' units (' + R.MCX[i.sym].size + ')' : ' qty') + '</small></label>'
-        : '<label class="f">Quantity<input id="o-qty" type="number" min="0" step="any" inputmode="decimal" value="' + (T.qty == null ? '' : T.qty) + '"><small>' + (i.m === 'CRYPTO' || i.m === 'PERP' ? 'In coins, e.g. 0.01 BTC' : i.m === 'US' ? 'Shares (fractions allowed)' : 'Shares') + '</small></label>';
+        : '<label class="f">Quantity<input id="o-qty" type="number" min="0" step="any" inputmode="decimal" value="' + (T.qty == null ? '' : T.qty) + '"><small>' + (i.m === 'CRYPTO' || i.m === 'PERP' ? 'In coins, e.g. 0.01 BTC' : cm ? 'In ' + esc(R.CMDTY[i.sym].q) + ', any amount' : i.m === 'US' ? 'Shares (fractions allowed)' : 'Shares') + '</small></label>';
       h += '<label class="f">Order type<select id="o-ot">' + [['MKT', 'Market'], ['LMT', 'Limit'], ['SLM', 'Stop (SL-M)'], ['SL', 'Stop-limit (SL)']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === T.ot ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>';
       if (T.ot === 'SL' || T.ot === 'SLM') h += '<label class="f">Trigger price<input id="o-trg" type="number" step="any" inputmode="decimal" value="' + (T.trg == null ? '' : T.trg) + '"></label>';
       if (T.ot !== 'SLM') h += '<label class="f">' + (T.ot === 'MKT' ? 'Fill price' : 'Limit price') + '<input id="o-px" type="number" step="any" inputmode="decimal" value="' + (T.px == null ? '' : T.px) + '"><small>' + (T.ot === 'MKT' ? 'Filled from the delayed price. Change it to the price you really got.' : 'Fills when real candles reach it') + '</small></label>';
       if (T.ot === 'MKT') h += '<label class="f">Date and time<input id="o-when" type="datetime-local" value="' + localIso(T.when || Date.now()) + '" max="' + localIso(Date.now() + 60000) + '"><small>' + (T.when ? 'Back-dated. <a href="#" data-now>Use now</a>' : 'Now. Change it only for a trade you took earlier.') + '</small></label>';
+      if (cm && T.prod === 'MARGIN') h += '<label class="f">Margin %<input id="o-mpct" type="number" min="1" max="100" step="0.5" value="' + T.mpct + '"><small>' + (100 / T.mpct).toFixed(1).replace(/\.0$/, '') + 'x leverage. Futures exchange margins are roughly 5-15%.</small></label>';
       if (fo && (!R.isOption(i) || T.side < 0)) h += '<label class="f">Margin % of contract value<input id="o-mpct" type="number" min="1" max="100" step="0.5" value="' + T.mpct + '"><small>Estimate of SPAN + exposure. Check your broker\'s margin calculator.</small></label>';
       h += '</div>';
       if (!exitPos) {
@@ -189,7 +195,7 @@
           '<label class="f">Strategy<input id="o-strat" list="o-strats" value="' + U.esc(T.strat) + '" placeholder="e.g. Breakout"><datalist id="o-strats">' + pastStrats.map(function (s) { return '<option value="' + U.esc(s) + '">'; }).join('') + '</datalist></label></div>' +
           '<label class="f" style="margin-top:10px">Why this trade?<textarea id="o-why" placeholder="Setup, confirmation, what would prove you wrong">' + U.esc(T.why) + '</textarea></label>' +
           '<div class="tags" style="margin-top:10px"><label><input type="checkbox" id="o-as"' + (T.autoStop ? ' checked' : '') + '> Place the stop-loss order</label><label><input type="checkbox" id="o-at"' + (T.autoTgt ? ' checked' : '') + '> Place the target order</label></div>' +
-          '<p class="mut" style="font-size:12.5px;margin:6px 0 0">Stop and target are exit orders that cancel each other. They are checked against real candles (crypto, and NSE/US stocks with the price proxy). If one candle touches both, the stop counts.</p>';
+          '<p class="mut" style="font-size:12.5px;margin:6px 0 0">Stop and target are exit orders that cancel each other. They are checked against real candles (crypto, and NSE/US stocks and no-expiry commodities with the price proxy). If one candle touches both, the stop counts.</p>';
       }
       box.innerHTML = h;
     }
@@ -209,6 +215,7 @@
       if (i.m === 'NFO' || i.m === 'MCX') return p === 'MIS' ? 'Intraday: squared off at ' + MP.tr.auto.hm(R.SQUARE_OFF[i.m]) + '. Same margin as overnight.' : 'Carry until you exit or the contract expires.';
       if (i.m === 'PERP') return p === 'ISO' ? 'Only this position\'s margin can be lost.' : 'The whole USDT balance backs every cross position.';
       if (i.m === 'US') return p === 'CASH' ? 'Long only, pay in full.' : 'Short selling allowed (50% margin).';
+      if (i.m === 'CMDTY') return p === 'CASH' ? 'Pay the full value, buy only, hold as long as you like.' : 'Only the margin % is blocked; you can short. No overnight financing is charged here.';
       return 'Pay in full. Fee 0.1%.';
     }
     function order() {
@@ -277,7 +284,7 @@
     function lotsOrQty(q) {
       const i = T.inst;
       if (i.lot > 1) { T.lots = Math.max(0, Math.floor(q / i.lot + 1e-9)); return T.lots * i.lot; }
-      const frac = i.m === 'CRYPTO' || i.m === 'PERP' || i.m === 'US';
+      const frac = i.m === 'CRYPTO' || i.m === 'PERP' || i.m === 'US' || i.m === 'CMDTY';
       T.qty = frac ? Math.floor(q * 1e6) / 1e6 : Math.floor(q + 1e-9);
       return T.qty;
     }
@@ -377,7 +384,7 @@
       if (t.id === 'o-px') { T.px = isNaN(num) ? null : num; T.pxTouched = true; }
       if (t.id === 'o-trg') T.trg = isNaN(num) ? null : num;
       if (t.id === 'o-lev') T.lev = Math.max(1, Math.round(num) || 1);
-      if (t.id === 'o-mpct') T.mpct = num > 0 ? num : null;
+      if (t.id === 'o-mpct') { T.mpct = num > 0 ? num : null; }
       if (t.id === 'o-stop') T.stop = isNaN(num) ? null : num;
       if (t.id === 'o-tgt') T.tgt = isNaN(num) ? null : num;
       if (t.id === 'o-strat') T.strat = v;
@@ -435,6 +442,8 @@
       const t = e.target;
       const mk = t.closest('[data-mk]');
       if (mk && !exitPos) { if (MP.tr.search) MP.tr.search.load(mk.dataset.mk); T.market = mk.dataset.mk; T.prod = R.PRODUCTS[T.market][0][0]; T.inst = null; T.qty = null; T.lots = 1; T.mpct = null; drawMarket(); drawInst(); drawOrder(); $('#t-quote', main).innerHTML = ''; update(); if (T.market === 'NFO') tryNfo(); return; }
+      const cp = t.closest('[data-cpick]');
+      if (cp && !exitPos) { T.mpct = null; setInst({ m: 'CMDTY', sym: cp.dataset.cpick, type: 'SPOT', lot: 1, cur: R.KINDS[kind].cur, name: R.CMDTY[cp.dataset.cpick].name }); return; }
       const pk = t.closest('[data-pick]');
       if (pk) {
         const sym = pk.dataset.pick;

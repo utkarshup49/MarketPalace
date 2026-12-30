@@ -232,7 +232,7 @@
   function ordersTable(s) {
     const all = Object.keys(s.orders).map(function (k) { return s.orders[k]; }).sort(function (x, y) { return y.placed - x.placed; });
     const open = all.filter(function (o) { return o.status === 'open'; }), done = all.filter(function (o) { return o.status !== 'open'; }).slice(0, 60);
-    const noCandles = function (o) { return o.inst.m === 'NFO' || o.inst.m === 'MCX' || ((o.inst.m === 'NSE' || o.inst.m === 'US') && !F.hasProxy()); };
+    const noCandles = function (o) { return o.inst.m === 'NFO' || o.inst.m === 'MCX' || ((o.inst.m === 'NSE' || o.inst.m === 'US' || o.inst.m === 'CMDTY') && !F.hasProxy()); };
     const row = function (o, live) {
       const typ = o.ot === 'MKT' ? 'Market' : o.ot === 'LMT' ? 'Limit ' + px(o.px) : o.ot === 'SLM' ? 'SL-M at ' + px(o.trg) : 'SL ' + px(o.trg) + ' → ' + px(o.px);
       return '<tr><td>' + (o.side > 0 ? '<span class="pill2 l">BUY</span>' : '<span class="pill2 s">SELL</span>') + ' <b>' + esc(R.label(o.inst)) + '</b><br><small>' + esc(prodName(o.inst.m, o.prod)) + (o.ro ? ' · exit order' : '') + (o.parent ? ' · waits for entry' : '') + '</small></td>' +

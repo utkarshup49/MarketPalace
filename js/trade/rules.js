@@ -2,7 +2,8 @@
    network, so they can be tested in node (scripts/test_trade.js).
 
    Instrument (inst): { m: market, sym, type, und, expiry, strike, lot, name }
-     m:    'NSE' (Indian cash), 'NFO' (NSE F&O), 'MCX', 'CRYPTO' (spot), 'PERP' (USDT perpetual), 'US'
+     m:    'NSE' (Indian cash), 'NFO' (NSE F&O), 'MCX', 'CRYPTO' (spot), 'PERP' (USDT perpetual), 'US',
+           'CMDTY' (commodities with no expiry: priced from the front-month US future; inst.cur = account currency)
      type: 'EQ' | 'FUT' | 'CE' | 'PE' | 'SPOT' | 'PERP'
      lot:  quantity per lot, in the units the price is quoted in
            (GOLD is quoted per 10 g and one lot is 1 kg, so lot = 100). Qty is always in these units.
@@ -15,13 +16,55 @@ var MP = (typeof window !== 'undefined' ? window : globalThis).MP = (typeof wind
 MP.tr = MP.tr || {};
 (function () {
   const KINDS = {
-    india:  { name: 'India (NSE, F&O, MCX)', cur: 'INR', sym: '₹', markets: ['NSE', 'NFO', 'MCX'] },
+    india:  { name: 'India (NSE, F&O, MCX)', cur: 'INR', sym: '₹', markets: ['NSE', 'NFO', 'MCX', 'CMDTY'] },
     crypto: { name: 'Crypto (spot and perpetuals)', cur: 'USDT', sym: '$', markets: ['CRYPTO', 'PERP'] },
-    us:     { name: 'US stocks', cur: 'USD', sym: '$', markets: ['US'] }
+    us:     { name: 'US stocks and commodities', cur: 'USD', sym: '$', markets: ['US', 'CMDTY'] }
   };
   const MARKETS = {
-    NSE: 'NSE cash', NFO: 'NSE F&O', MCX: 'MCX commodities', CRYPTO: 'Crypto spot', PERP: 'Crypto perpetuals', US: 'US stocks'
+    NSE: 'NSE cash', NFO: 'NSE F&O', MCX: 'MCX commodities', CRYPTO: 'Crypto spot', PERP: 'Crypto perpetuals', US: 'US stocks', CMDTY: 'Commodities (no expiry)'
   };
+  /* Commodities with no expiry. Price = Yahoo's continuous front-month US future (y), so it
+     can jump when the contract rolls. Quotes keep the exchange's own numbers: where the exchange
+     quotes in cents (grains, softs, livestock), 1 unit = 100 lb or 100 bushels, so
+     price x quantity is still dollars. In an INR account the price is converted at USD/INR. */
+  const CMDTY = {
+    CRUDE:      { y: 'CL=F',  cat: 'Energy',    name: 'Crude oil (WTI)',   unit: 'barrel',           q: 'barrels',          margin: 10 },
+    BRENT:      { y: 'BZ=F',  cat: 'Energy',    name: 'Brent crude',       unit: 'barrel',           q: 'barrels',          margin: 10 },
+    NATGAS:     { y: 'NG=F',  cat: 'Energy',    name: 'Natural gas',       unit: 'mmBtu',            q: 'mmBtu',            margin: 15 },
+    HEATOIL:    { y: 'HO=F',  cat: 'Energy',    name: 'Heating oil',       unit: 'gallon',           q: 'gallons',          margin: 10 },
+    GASOLINE:   { y: 'RB=F',  cat: 'Energy',    name: 'Gasoline (RBOB)',   unit: 'gallon',           q: 'gallons',          margin: 10 },
+    ETHANOL:    { y: 'CU=F',  cat: 'Energy',    name: 'Ethanol (Chicago)', unit: 'gallon',           q: 'gallons',          margin: 10 },
+    GOLD:       { y: 'GC=F',  cat: 'Metals',    name: 'Gold',              unit: 'troy ounce',       q: 'ounces',           margin: 5 },
+    SILVER:     { y: 'SI=F',  cat: 'Metals',    name: 'Silver',            unit: 'troy ounce',       q: 'ounces',           margin: 10 },
+    PLATINUM:   { y: 'PL=F',  cat: 'Metals',    name: 'Platinum',          unit: 'troy ounce',       q: 'ounces',           margin: 10 },
+    PALLADIUM:  { y: 'PA=F',  cat: 'Metals',    name: 'Palladium',         unit: 'troy ounce',       q: 'ounces',           margin: 10 },
+    COPPER:     { y: 'HG=F',  cat: 'Metals',    name: 'Copper',            unit: 'lb',               q: 'lb',               margin: 10 },
+    ALUMINIUM:  { y: 'ALI=F', cat: 'Metals',    name: 'Aluminium',         unit: 'tonne',            q: 'tonnes',           margin: 10 },
+    CORN:       { y: 'ZC=F',  cat: 'Grains',    name: 'Corn',              unit: 'bushel', cents: 1, q: 'x 100 bushels',    margin: 5 },
+    WHEAT:      { y: 'ZW=F',  cat: 'Grains',    name: 'Wheat (Chicago)',   unit: 'bushel', cents: 1, q: 'x 100 bushels',    margin: 5 },
+    KCWHEAT:    { y: 'KE=F',  cat: 'Grains',    name: 'Wheat (KC hard red)', unit: 'bushel', cents: 1, q: 'x 100 bushels',  margin: 5 },
+    SOYBEANS:   { y: 'ZS=F',  cat: 'Grains',    name: 'Soybeans',          unit: 'bushel', cents: 1, q: 'x 100 bushels',    margin: 5 },
+    SOYMEAL:    { y: 'ZM=F',  cat: 'Grains',    name: 'Soybean meal',      unit: 'short ton',        q: 'short tons',       margin: 5 },
+    SOYOIL:     { y: 'ZL=F',  cat: 'Grains',    name: 'Soybean oil',       unit: 'lb', cents: 1,     q: 'x 100 lb',         margin: 5 },
+    OATS:       { y: 'ZO=F',  cat: 'Grains',    name: 'Oats',              unit: 'bushel', cents: 1, q: 'x 100 bushels',    margin: 5 },
+    RICE:       { y: 'ZR=F',  cat: 'Grains',    name: 'Rough rice',        unit: '100 lb (cwt)',     q: 'x 100 lb (cwt)',   margin: 5 },
+    COTTON:     { y: 'CT=F',  cat: 'Softs',     name: 'Cotton No. 2',      unit: 'lb', cents: 1,     q: 'x 100 lb',         margin: 8 },
+    SUGAR:      { y: 'SB=F',  cat: 'Softs',     name: 'Sugar No. 11',      unit: 'lb', cents: 1,     q: 'x 100 lb',         margin: 8 },
+    COFFEE:     { y: 'KC=F',  cat: 'Softs',     name: 'Coffee (Arabica)',  unit: 'lb', cents: 1,     q: 'x 100 lb',         margin: 10 },
+    COCOA:      { y: 'CC=F',  cat: 'Softs',     name: 'Cocoa',             unit: 'tonne',            q: 'tonnes',           margin: 15 },
+    OJ:         { y: 'OJ=F',  cat: 'Softs',     name: 'Orange juice',      unit: 'lb', cents: 1,     q: 'x 100 lb',         margin: 10 },
+    LUMBER:     { y: 'LBR=F', cat: 'Softs',     name: 'Lumber',            unit: '1,000 board feet', q: 'x 1,000 board feet', margin: 10 },
+    LIVECATTLE: { y: 'LE=F',  cat: 'Livestock', name: 'Live cattle',       unit: 'lb', cents: 1,     q: 'x 100 lb',         margin: 5 },
+    FEEDERCATTLE: { y: 'GF=F', cat: 'Livestock', name: 'Feeder cattle',    unit: 'lb', cents: 1,     q: 'x 100 lb',         margin: 5 },
+    LEANHOGS:   { y: 'HE=F',  cat: 'Livestock', name: 'Lean hogs',         unit: 'lb', cents: 1,     q: 'x 100 lb',         margin: 6 },
+    MILK:       { y: 'DC=F',  cat: 'Livestock', name: 'Milk (Class III)',  unit: '100 lb (cwt)',     q: 'x 100 lb (cwt)',   margin: 5 }
+  };
+  /* "Price per ..." words for a commodity in an account currency */
+  function cmdtyUnit(sym, cur) {
+    const c = CMDTY[sym] || {};
+    if (cur === 'INR') return '₹ per ' + (c.cents ? '100 ' + c.unit : c.unit) + ' (converted from US$)';
+    return c.cents ? 'US cents per ' + c.unit + ' (= $ per 100 ' + c.unit + ')' : '$ per ' + c.unit;
+  }
   /* Index derivatives. weekly: has weekly options (NSE: only NIFTY). yahoo: the index on Yahoo. */
   const INDEX = {
     NIFTY:      { lot: 65,  weekly: true,  yahoo: '^NSEI',      margin: 12, name: 'Nifty 50' },
@@ -52,7 +95,8 @@ MP.tr = MP.tr || {};
     MCX: [['NRML', 'Overnight (NRML)'], ['MIS', 'Intraday (MIS)']],
     CRYPTO: [['SPOT', 'Spot']],
     PERP: [['ISO', 'Isolated margin'], ['CROSS', 'Cross margin']],
-    US: [['CASH', 'Cash'], ['MARGIN', 'Margin']]
+    US: [['CASH', 'Cash'], ['MARGIN', 'Margin']],
+    CMDTY: [['CASH', 'Pay in full (buy only)'], ['MARGIN', 'Margin (buy or short)']]
   };
   /* Square-off times (IST, minutes after midnight) for intraday positions, Zerodha's. */
   const SQUARE_OFF = { NSE: 15 * 60 + 20, NFO: 15 * 60 + 25, MCX: 23 * 60 + 5 };
@@ -62,6 +106,7 @@ MP.tr = MP.tr || {};
   function key(i) {
     if (i.m === 'NFO') return 'NFO:' + i.und + ':' + i.expiry + ':' + i.type + (i.type === 'FUT' ? '' : ':' + i.strike);
     if (i.m === 'MCX') return 'MCX:' + i.sym + ':' + i.expiry;
+    if (i.m === 'CMDTY') return 'CMDTY:' + i.sym + ':' + (i.cur || 'USD');
     return i.m + ':' + i.sym;
   }
   function label(i) {
@@ -118,6 +163,7 @@ MP.tr = MP.tr || {};
   function posClass(inst, product, sideSign) {
     if (inst.m === 'NSE') return product === 'CNC' ? 'paid' : 'margin';
     if (inst.m === 'CRYPTO') return 'paid';
+    if (inst.m === 'CMDTY') return product === 'CASH' ? 'paid' : 'margin';
     if (inst.m === 'US') return sideSign > 0 && product === 'CASH' ? 'paid' : sideSign > 0 ? 'paid' : 'margin';
     if (isOption(inst)) return sideSign > 0 ? 'paid' : 'margin';
     return 'margin';
@@ -127,6 +173,7 @@ MP.tr = MP.tr || {};
     if (sideSign > 0) return '';
     if (inst.m === 'NSE' && product === 'CNC') return 'In India you cannot sell shares you do not hold in delivery (CNC). To short a stock, use Intraday (MIS), which is squared off by 3:20 PM, or futures or options to hold a short overnight.';
     if (inst.m === 'CRYPTO') return 'Spot crypto can only be sold if you hold it. To short, use a perpetual contract.';
+    if (inst.m === 'CMDTY' && product === 'CASH') return 'Pay in full can only buy. Choose Margin to sell short.';
     if (inst.m === 'US' && product === 'CASH') return 'A cash account cannot short. Choose Margin to short sell (50% margin).';
     return '';
   }
@@ -137,6 +184,7 @@ MP.tr = MP.tr || {};
     if (inst.m === 'NSE') return product === 'MIS' ? v / MIS_LEVERAGE : v;
     if (inst.m === 'PERP') return v / (opts.lev || 1);
     if (inst.m === 'US') return v * US_SHORT_MARGIN;
+    if (inst.m === 'CMDTY') return product === 'CASH' ? v : v * (opts.marginPct != null ? opts.marginPct : defaultMarginPct(inst)) / 100;
     if (inst.m === 'NFO' || inst.m === 'MCX') {
       const pct = opts.marginPct != null ? opts.marginPct : defaultMarginPct(inst);
       const base = isOption(inst) ? Math.abs(qty) * (opts.und || inst.strike) : v;
@@ -146,6 +194,7 @@ MP.tr = MP.tr || {};
   }
   function defaultMarginPct(inst) {
     if (inst.m === 'MCX') return (MCX[inst.sym] || {}).margin || 10;
+    if (inst.m === 'CMDTY') return (CMDTY[inst.sym] || {}).margin || 10;
     if (inst.m === 'NFO') return INDEX[inst.und] ? INDEX[inst.und].margin : 20;
     return 100;
   }
@@ -161,6 +210,7 @@ MP.tr = MP.tr || {};
     if (inst.m === 'CRYPTO') add('Exchange fee', v * 0.001);
     else if (inst.m === 'PERP') add('Exchange fee', v * (o.maker ? 0.0002 : 0.0005));
     else if (inst.m === 'US') { if (sell) add('SEC fee', v * 0.0000206); }
+    else if (inst.m === 'CMDTY') add('Broker fee / spread (est.)', v * 0.0005);
     else {
       let brok = 0, stt = 0, txn = 0, stamp = 0, sebi = v * 10 / 1e7;
       if (inst.m === 'NSE') {
@@ -202,7 +252,7 @@ MP.tr = MP.tr || {};
   function intrinsic(inst, und) { return Math.max(0, inst.type === 'CE' ? und - inst.strike : inst.strike - und); }
 
   MP.tr.rules = {
-    KINDS: KINDS, MARKETS: MARKETS, INDEX: INDEX, MCX: MCX, PRODUCTS: PRODUCTS, SQUARE_OFF: SQUARE_OFF,
+    KINDS: KINDS, MARKETS: MARKETS, INDEX: INDEX, MCX: MCX, CMDTY: CMDTY, cmdtyUnit: cmdtyUnit, PRODUCTS: PRODUCTS, SQUARE_OFF: SQUARE_OFF,
     MIS_LEVERAGE: MIS_LEVERAGE, DP_CHARGE: DP_CHARGE, SQUARE_OFF_FEE: SQUARE_OFF_FEE,
     key: key, label: label, shortDate: shortDate, isOption: isOption, isDerivative: isDerivative, perpSpec: perpSpec,
     expiries: expiries, posClass: posClass, canOpen: canOpen, margin: margin, defaultMarginPct: defaultMarginPct,
