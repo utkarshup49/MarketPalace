@@ -76,5 +76,65 @@
   "sweep-low": 4,
   "decoy": 19,
   "failed-down": 5
+ },
+ "crypto-5m": {
+  "failed-down": 540,
+  "chop": 540,
+  "breakdown": 540,
+  "decoy": 1080,
+  "breakout-up": 540,
+  "sweep-low": 540,
+  "sweep-high": 540,
+  "failed-up": 540
+ },
+ "crypto-15m": {
+  "failed-down": 540,
+  "failed-up": 540,
+  "sweep-low": 540,
+  "breakdown": 540,
+  "sweep-high": 540,
+  "breakout-up": 540,
+  "decoy": 1080,
+  "chop": 540
+ },
+ "crypto-1h": {
+  "failed-up": 540,
+  "sweep-low": 540,
+  "decoy": 1080,
+  "failed-down": 540,
+  "breakdown": 540,
+  "chop": 540,
+  "sweep-high": 540,
+  "breakout-up": 540
+ },
+ "crypto-4h": {
+  "chop": 355,
+  "sweep-low": 540,
+  "sweep-high": 540,
+  "failed-down": 540,
+  "decoy": 1080,
+  "breakdown": 540,
+  "failed-up": 540,
+  "breakout-up": 540
+ },
+ "crypto-1d": {
+  "breakout-up": 177,
+  "breakdown": 142,
+  "sweep-low": 204,
+  "decoy": 321,
+  "chop": 72,
+  "failed-up": 142,
+  "sweep-high": 204,
+  "failed-down": 157
+ },
+ "crypto-1w": {
+  "breakout-up": 39,
+  "decoy": 40,
+  "breakdown": 18,
+  "sweep-high": 22,
+  "sweep-low": 26,
+  "failed-down": 15,
+  "failed-up": 24,
+  "chop": 18
  }
 }
