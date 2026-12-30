@@ -171,6 +171,25 @@ one trade at a time per symbol; a candle touching both stop and target counts as
 Engine: `js/practice/ruletest-engine.js` (tests: `node scripts/test_ruletest.js`); page: `js/practice/ruletest.js`;
 saved rules: `MP.store` doc `ruleTests`.
 
+## Bar Replay (`replay.html`)
+
+Practise sweep vs breakout calls on hidden real charts (NSE, crypto, softs/crude futures).
+Pick market, timeframe (5m-1W) and scenario; the chart starts 20-60 bars before a detected
+event with the name, dates and prices hidden (👁 shows them). Step, draw, switch to bigger
+timeframes, then lock in a call (sweep / breakout / failed breakout / chop / no trade) with
+entry type, stop, target and one of 5 conviction levels. The reveal shows the true label,
+symbol, date and R. Reps go to the Bar Replay journal (with a screenshot kept on the device)
+and the stats page (hit rate, rolling 20, average R, baseline, conviction over time).
+
+- Detection rules: `js/replay/detect.js` (also shown on the page's Rules tab). Tests:
+  `node scripts/test_replay_detect.js`.
+- Candidates: `NODE_USE_ENV_PROXY=1 node scripts/build_replay.js [--only crypto|nse|fut] [--tf 1h,1d]`
+  writes `data/replay/cands-<market>-<tf>.js`. Crypto candles are fetched by the browser from
+  Binance (not stored); NSE uses `data/market` plus the 5m/15m archive in `data/replay/nse`.
+- NSE 5m/15m: Yahoo serves 60 days only; `.github/workflows/replay-archive.yml` saves new days
+  nightly (`scripts/archive_nse_intraday.js`). 5m covers Nifty, Bank Nifty and 10 big stocks.
+- Chart: TradingView lightweight-charts 5.4 (Apache-2.0), vendored in `js/vendor/`.
+
 ## Lab (`lab.html`)
 
 Indicator settings Lab: for every Nifty 50 stock on daily, 4-hour and hourly charts, about 360 EMA, SMA, MACD and RSI settings are ranked on the older 75% of the last 1,200 candles, then the top 5 and the standard setting are tested on the newest 25% (candles the ranking never saw). Verdicts, a heatmap of every setting and the Varsity checklist score of each trade are shown per stock. Results are pre-built: `node scripts/build_lab.js` (about 15 seconds) reads `data/market` and writes `data/lab/`. Re-run it after the market data is rebuilt.

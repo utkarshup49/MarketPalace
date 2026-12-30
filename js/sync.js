@@ -140,7 +140,14 @@ window.MP = window.MP || {};
     out.sort(function (x, y) { return x.made < y.made ? -1 : x.made > y.made ? 1 : 0; });
     return { calls: out };
   }
-  const COMBINE = { progress: mergeProgress, answers: mergeAny, mistakes: mergeAny, ptrade: mergeTrade, forward: mergeForward };
+  /* barReplay (Bar Replay reps): one entry per rep id; a finished rep is never edited. */
+  function mergeBarReplay(a, b) {
+    const out = [], idx = {};
+    (a.reps || []).concat(b.reps || []).forEach(function (r) { if (r && r.id && !(r.id in idx)) { idx[r.id] = 1; out.push(r); } });
+    out.sort(function (x, y) { return (x.done || x.at || 0) - (y.done || y.at || 0); });
+    return { reps: out.slice(-3000) };
+  }
+  const COMBINE = { progress: mergeProgress, answers: mergeAny, mistakes: mergeAny, ptrade: mergeTrade, forward: mergeForward, barReplay: mergeBarReplay };
   function merge(a, b) {
     const da = (a && a.docs) || {}, db = (b && b.docs) || {}, docs = {};
     const sa = (a && a.stamps) || {}, sb = (b && b.stamps) || {}, stamps = {};

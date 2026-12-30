@@ -1,0 +1,80 @@
+{
+ "nse-5m": {
+  "failed-down": 158,
+  "breakdown": 163,
+  "sweep-low": 201,
+  "chop": 202,
+  "decoy": 263,
+  "failed-up": 154,
+  "breakout-up": 193,
+  "sweep-high": 186
+ },
+ "nse-15m": {
+  "sweep-low": 354,
+  "failed-down": 220,
+  "breakdown": 253,
+  "failed-up": 216,
+  "decoy": 362,
+  "breakout-up": 325,
+  "sweep-high": 376,
+  "chop": 46
+ },
+ "nse-1h": {
+  "sweep-high": 1852,
+  "breakdown": 1667,
+  "decoy": 1952,
+  "failed-down": 1179,
+  "breakout-up": 1639,
+  "sweep-low": 1587,
+  "failed-up": 1105,
+  "chop": 91
+ },
+ "nse-4h": {
+  "sweep-high": 648,
+  "decoy": 832,
+  "sweep-low": 466,
+  "breakout-up": 547,
+  "failed-up": 440,
+  "breakdown": 511,
+  "failed-down": 473,
+  "chop": 15
+ },
+ "nse-1d": {
+  "decoy": 1075,
+  "sweep-high": 639,
+  "breakout-up": 601,
+  "failed-down": 541,
+  "breakdown": 422,
+  "sweep-low": 587,
+  "failed-up": 541,
+  "chop": 30
+ },
+ "nse-1w": {
+  "sweep-low": 104,
+  "failed-up": 103,
+  "breakout-up": 124,
+  "decoy": 205,
+  "failed-down": 86,
+  "sweep-high": 123,
+  "breakdown": 67,
+  "chop": 13
+ },
+ "fut-1d": {
+  "sweep-low": 6,
+  "decoy": 13,
+  "breakout-up": 5,
+  "failed-up": 14,
+  "breakdown": 7,
+  "sweep-high": 5,
+  "failed-down": 10,
+  "chop": 1
+ },
+ "fut-1w": {
+  "breakout-up": 9,
+  "failed-up": 13,
+  "sweep-high": 11,
+  "sweep-low": 4,
+  "decoy": 19,
+  "failed-down": 5
+ }
+}

@@ -1,0 +1,39 @@
+# Bar Replay: save each day's NSE 5m and 15m candles (Yahoo keeps only the last 60 days),
+# then rebuild the NSE 5m/15m replay scenarios. Weekdays after the close; runs again
+# next morning as a backup. Safe to run by hand from the Actions tab at any time.
+name: Bar Replay NSE intraday archive
+
+on:
+  schedule:
+    - cron: "30 13 * * 1-5"   # 19:00 IST
+    - cron: "30 1 * * 2-6"    # 07:00 IST next morning (backup)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: replay-archive
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Archive new 5m/15m candles
+        run: node scripts/archive_nse_intraday.js
+      - name: Rebuild NSE 5m/15m scenarios
+        run: node scripts/build_replay.js --only nse --tf 5m,15m
+      - name: Commit if anything changed
+        run: |
+          git add data/replay
+          if git diff --cached --quiet; then echo "Nothing new."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898699+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Bar Replay NSE intraday archive $(date -u +%F)"
+          for i in 1 2 3; do git pull --rebase && git push && break; sleep 5; done

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, viewport-fit=cover">
+<title>Bar Replay · MarketPractice</title>
+<meta name="theme-color" content="#0f172a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MarketPractice">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/barreplay.css">
+<script>/* Apply the saved theme before the page draws (no flash). js/theme.js owns the setting. */
+try { var t = (JSON.parse(localStorage.getItem('mp.settings') || '{}') || {}).theme || 'auto';
+  document.documentElement.dataset.theme = (t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches)) ? 'dark' : 'light'; } catch (e) {}
+window.MP = window.MP || {}; MP.replayPage = true;</script>
+</head>
+<body class="br-body">
+<header class="top">
+  <a href="index.html" class="brand">MarketPractice</a>
+  <nav class="spaces" aria-label="Section"><a href="index.html">Learn</a><a href="trade.html">Trade</a><a href="replay.html" class="on" aria-current="page">Bar Replay</a><a href="lab.html">Lab</a><a href="news.html">News</a></nav>
+  <span class="grow"></span>
+  <button id="theme" class="themebtn" aria-label="Switch theme">☾</button>
+  <span id="acct" class="acct"></span>
+</header>
+<nav class="br-tabs" id="brtabs"><a href="#setup">New rep</a><a href="#play">Replay</a><a href="#journal">Journal</a><a href="#stats">Stats</a><a href="#rules">Rules</a></nav>
+<main id="brmain"></main>
+<div id="toast" class="toast" hidden></div>
+<script src="js/gen.js"></script>
+<script src="js/store.js"></script>
+<script src="js/track.js"></script>
+<script src="js/theme.js"></script>
+<script src="js/pwa.js"></script>
+<script src="js/firebase-config.js"></script>
+<script src="js/sync.js"></script>
+<script src="js/vendor/lightweight-charts.standalone.production.js"></script>
+<script src="js/replay/detect.js"></script>
+<script src="js/replay/agg.js"></script>
+<script src="js/replay/data.js"></script>
+<script src="js/replay/sim.js"></script>
+<script src="js/replay/draw.js"></script>
+<script src="js/replay/app.js"></script>
+<script src="js/replay/stats.js"></script>
+</body>
+</html>
