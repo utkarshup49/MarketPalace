@@ -486,6 +486,7 @@ window.MP = window.MP || {};
       if (fill != null || k.order.type !== 'market') add(fill != null ? fill : k.order.entry, '#2563eb', fill != null ? 'Filled' : 'Entry');
       add(k.order.stop, '#e11d48', 'Stop'); add(k.order.target, '#16a34a', 'Target');
     } else if (!k && isTrade(d)) {
+      syncLevels(d);
       const o = d.order;
       if (o.type !== 'market' && o.entry != null) add(o.entry, '#2563eb', 'Entry');
       if (o.stop != null) add(o.stop, '#e11d48', 'Stop');
@@ -526,7 +527,19 @@ window.MP = window.MP || {};
     return dir === 'long' ? Math.min.apply(null, b.map(function (x) { return x.l; })) - 0.1 * a : Math.max.apply(null, b.map(function (x) { return x.h; })) + 0.1 * a;
   }
   function entryPrice(o) { return o.type === 'market' ? (last() ? last().c : null) : o.entry; }
+  /* Stop and target are typed as a distance in % from the entry (o.sd, o.td: positive =
+     the right side for the direction), so a market order follows the current price.
+     o.stop / o.target (prices) are worked out from them. */
+  function sgn(d) { return d.dir === 'short' ? -1 : 1; }
+  function syncLevels(d) {
+    const o = d.order, en = entryPrice(o), s = sgn(d);
+    o.stop = en != null && o.sd != null ? en * (1 - s * o.sd / 100) : null;
+    o.target = en != null && o.td != null ? en * (1 + s * o.td / 100) : null;
+  }
+  function setStopPx(d, px) { const en = entryPrice(d.order); if (en != null) d.order.sd = sgn(d) * (en - px) / en * 100; syncLevels(d); }
+  function setTargetPx(d, px) { const en = entryPrice(d.order); if (en != null) d.order.td = sgn(d) * (px - en) / en * 100; syncLevels(d); }
   function checks(d) {
+    syncLevels(d);
     const o = d.order, out = [], a = atrNow();
     const en = entryPrice(o);
     if (!d.call) return { ok: false, msg: ['Pick what you think is setting up.'] };
@@ -534,8 +547,10 @@ window.MP = window.MP || {};
     if (d.call === 'none' || d.call === 'chop') return { ok: !out.length, msg: out, info: [] };
     if (!d.dir) out.push('Pick a direction (the way you would trade).');
     if (en == null) out.push('Set an entry price.');
-    if (o.stop == null) out.push('Set a stop loss.');
-    if (o.target == null) out.push('Set a target.');
+    if (o.sd == null) out.push('Set a stop loss.');
+    if (o.td == null) out.push('Set a target.');
+    if (o.sd != null && o.sd <= 0) out.push('The stop distance must be more than 0%.');
+    if (o.td != null && o.td <= 0) out.push('The target distance must be more than 0%.');
     const info = [];
     if (d.dir && en != null && o.stop != null) {
       const L = d.dir === 'long';
@@ -576,9 +591,9 @@ window.MP = window.MP || {};
         [['market', 'Market'], ['limit', 'Limit'], ['stop', 'Stop']].map(function (x) { return '<button data-type="' + x[0] + '" class="' + (o.type === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div></div>' +
         '<p class="muted small" id="brtypehelp">' + typeHelp(d) + '</p>' +
         field('entry', 'Entry', o.type === 'market' ? null : o.entry, o.type === 'market') +
-        field('stop', 'Stop loss', o.stop) +
+        dist('stop', 'Stop loss', o.sd, d) +
         '<div class="br-quick"><button data-q="swing">Beyond last 5 bars</button><button data-q="atr1">1 ATR</button><button data-q="atr15">1.5 ATR</button></div>' +
-        field('target', 'Target', o.target) +
+        dist('target', 'Target', o.td, d) +
         '<div class="br-quick"><button data-q="r2">2R</button><button data-q="r3">3R</button></div>' +
         (o.type !== 'market' ? '<div class="br-row"><span>Cancel if not filled in</span><input id="brexp" type="number" min="1" max="200" value="' + (o.expiry || 10) + '"> ' + TFNAME[R.simTf] + ' bars</div>' : '')
         : '') +
@@ -588,12 +603,18 @@ window.MP = window.MP || {};
       '<div id="brinfo" class="br-info"></div>' +
       '<button id="brlock" class="btn">Lock in my call</button>';
     el.querySelectorAll('[data-call]').forEach(function (b) { b.onclick = function () { d.call = b.dataset.call; if (d.call === 'none' || d.call === 'chop') d.dir = null; renderSide(); drawLines(); }; });
-    el.querySelectorAll('[data-dir]').forEach(function (b) { b.onclick = function () { d.dir = b.dataset.dir; renderSide(); }; });
+    el.querySelectorAll('[data-dir]').forEach(function (b) { b.onclick = function () { d.dir = b.dataset.dir; renderSide(); drawLines(); }; });
     el.querySelectorAll('[data-type]').forEach(function (b) { b.onclick = function () { o.type = b.dataset.type; if (o.type !== 'market' && o.entry == null) o.entry = last().c; renderSide(); drawLines(); }; });
     el.querySelectorAll('[data-conv]').forEach(function (b) { b.onclick = function () { d.conv = +b.dataset.conv; renderSide(); }; });
     el.querySelectorAll('[data-pick]').forEach(function (b) { b.onclick = function () { picking = b.dataset.pick; toast('Tap the chart to set the ' + picking); }; });
     el.querySelectorAll('input[data-f]').forEach(function (inp) {
-      inp.onchange = function () { o[inp.dataset.f] = parseP(inp.value); refreshDraftInfo(); drawLines(); };
+      inp.onchange = function () {
+        const f = inp.dataset.f, v = String(inp.value).trim().replace('%', '');
+        if (f === 'stop') o.sd = v === '' || isNaN(+v) ? null : Math.abs(+v);
+        else if (f === 'target') o.td = v === '' || isNaN(+v) ? null : Math.abs(+v);
+        else o.entry = parseP(inp.value);
+        renderSide(); drawLines();
+      };
       inp.onkeydown = function (e) { e.stopPropagation(); };
     });
     el.querySelectorAll('[data-q]').forEach(function (b) {
@@ -602,10 +623,10 @@ window.MP = window.MP || {};
         const a = atrNow(), en = entryPrice(o), s = d.dir === 'long' ? 1 : -1;
         if (en == null) { toast('Set the entry first'); return; }
         const q = b.dataset.q;
-        if (q === 'swing') o.stop = swingStop(d.dir);
-        if (q === 'atr1') o.stop = en - s * a;
-        if (q === 'atr15') o.stop = en - s * 1.5 * a;
-        if ((q === 'r2' || q === 'r3') && o.stop != null) o.target = en + (q === 'r2' ? 2 : 3) * (en - o.stop);
+        if (q === 'swing') setStopPx(d, swingStop(d.dir));
+        if (q === 'atr1') setStopPx(d, en - s * a);
+        if (q === 'atr15') setStopPx(d, en - s * 1.5 * a);
+        if ((q === 'r2' || q === 'r3') && o.sd != null) o.td = o.sd * (q === 'r2' ? 2 : 3);
         renderSide(); drawLines();
       };
     });
@@ -618,6 +639,13 @@ window.MP = window.MP || {};
   function field(k, name, v, disabled) {
     return '<div class="br-row"><span>' + name + (R.eye ? '' : ' (%)') + '</span><input data-f="' + k + '" inputmode="decimal" ' + (disabled ? 'disabled placeholder="next bar open"' : '') + ' value="' + esc(inP(v)) + '">' +
       (disabled ? '' : '<button data-pick="' + k + '" title="Tap the chart to set it">⌖</button>') + '</div>';
+  }
+  function dist(k, name, v, d) {
+    const px = k === 'stop' ? d.order.stop : d.order.target;
+    const side = k === 'stop' ? (d.dir === 'short' ? 'above' : 'below') : (d.dir === 'short' ? 'below' : 'above');
+    return '<div class="br-row"><span>' + name + ' (% ' + side + ' entry)</span><input data-f="' + k + '" inputmode="decimal" value="' + (v == null ? '' : +v.toFixed(2)) + '">' +
+      '<button data-pick="' + k + '" title="Tap the chart to set it">⌖</button></div>' +
+      (px != null ? '<div class="br-lvl muted small">Level: ' + (R.eye ? fmtP(px) : pct(px) + ' from the start') + '</div>' : '');
   }
   function typeHelp(d) {
     const o = d.order, L = d.dir !== 'short';
@@ -636,13 +664,17 @@ window.MP = window.MP || {};
     const p = cs.coordinateToPrice(param.point.y);
     if (p == null) return;
     const o = draft().order;
-    if (picking === 'entry' && o.type === 'market') o.type = 'limit';
-    o[picking] = p; picking = null;
+    const d = draft();
+    if (picking === 'entry') { if (o.type === 'market') o.type = 'limit'; o.entry = p; syncLevels(d); }
+    else if (picking === 'stop') setStopPx(d, p);
+    else setTargetPx(d, p);
+    picking = null;
     renderSide(); drawLines();
   }
   function lockCall() {
     const d = draft(), c = checks(d);
     if (!c.ok) return;
+    syncLevels(d);
     const o = JSON.parse(JSON.stringify(d.order));
     if (o.type === 'market') o.entry = last().c; /* planned; actual fill = next open */
     R.call = { call: d.call, dir: d.dir, conv: d.conv, note: d.note, order: Object.assign(o, { dir: d.dir }), T: R.T, late: R.T >= R.Te, view: R.view };
@@ -680,7 +712,7 @@ window.MP = window.MP || {};
     }
     return '<h3>Call locked</h3>' +
       '<p><b>' + CALLS[k.call] + (k.dir ? ' · ' + k.dir : '') + '</b><br><span class="muted">' + CONV.find(function (c) { return c.k === k.conv; }).name + (k.late ? ' · <span class="err">late (after the event bar)</span>' : '') + '</span></p>' +
-      (trade ? '<p class="small">' + k.order.type + ' entry ' + fmtP(k.order.entry) + ' · stop ' + fmtP(k.order.stop) + ' · target ' + fmtP(k.order.target) + '</p><p>' + st + '</p>' +
+      (trade ? '<p class="small">' + k.order.type + ' entry ' + fmtP(k.order.entry) + ' · stop ' + fmtP(k.order.stop) + ' (' + (Math.abs(k.order.entry - k.order.stop) / k.order.entry * 100).toFixed(2) + '% away) · target ' + fmtP(k.order.target) + ' (' + (Math.abs(k.order.target - k.order.entry) / k.order.entry * 100).toFixed(2) + '% away)</p><p>' + st + '</p>' +
         (r && r.filled && !k.closed ? '<button id="brclose" class="btn ghost">Close the trade now</button>' : '') +
         (r && !r.filled && !k.closed ? '<button id="brcancel" class="btn ghost">Cancel the order</button>' : '') : '<p class="muted">No position. Step on or press End to see what happened.</p>') +
       '<p class="muted small">The reveal comes ' + FOLLOW + ' ' + TFNAME[R.tf] + ' bars after the event. Press End to go straight there. Fills and exits are checked on ' + TFNAME[R.simTf] + ' bars.</p>';

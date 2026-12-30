@@ -28,7 +28,7 @@
 .br-opts button { border-color:var(--line2); }
 .br-conv button { font-size:12.5px; }
 .br-row { display:flex; align-items:center; gap:6px; margin:6px 0; font-size:13.5px; }
-.br-row > span:first-child { width:96px; flex:none; color:var(--ink2); }
+.br-row > span:first-child { width:96px; font-size:12.5px; flex:none; color:var(--ink2); }
 .br-row.br-col { flex-direction:column; align-items:stretch; } .br-row.br-col > span:first-child { width:auto; }
 .br-row input { flex:1; min-width:0; font:inherit; font-size:14px; padding:6px 8px; border:1px solid var(--line2); border-radius:7px; background:var(--card); color:var(--ink); }
 .br-row input[type=number] { flex:0 0 70px; }
@@ -74,3 +74,4 @@
 @media (max-width:640px) { .spaces a { padding:5px 10px; font-size:13px; } .top { gap:8px; padding:0 10px; } }
 @media (max-width:420px) { .top .brand { display:none; } }
 #brmain { padding:0; }
+.br-lvl { margin:-4px 0 4px 102px; }
