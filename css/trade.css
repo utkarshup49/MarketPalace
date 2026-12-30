@@ -127,3 +127,11 @@ html[data-theme=dark] .rtag i { background:#172554; color:#bfdbfe; }
 .tp textarea.report { width: 100%; min-height: 420px; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; resize: vertical; padding: 10px 12px; border: 1.5px solid var(--line2); border-radius: 10px; background: var(--soft2); color: var(--ink); box-sizing: border-box; }
 .tp textarea.report:focus { outline: none; border-color: var(--accent); }
 @media (max-width: 600px) { .tp textarea.report { font-size: 16px; min-height: 520px; } }
+/* order-screen chart */
+.tchart { margin: 12px 0; border: 1px solid var(--line); border-radius: 14px; padding: 10px; background: var(--card, var(--soft2)); }
+.tchead { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.tchart .seg.sm button { padding: 5px 10px; font-size: 13px; min-height: 32px; }
+.tcplot { height: 380px; margin-top: 8px; border-radius: 10px; overflow: hidden; }
+.tcnote { font-size: 12.5px; margin-top: 6px; }
+.tcpick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; font-size: 13px; }
+@media (max-width: 600px) { .tcplot { height: 300px; } }

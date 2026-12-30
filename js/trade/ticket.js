@@ -30,7 +30,7 @@
     const pastStrats = (function () { const set = {}; STRATS.forEach(function (x) { set[x] = 1; }); U.allTrades().forEach(function (t) { if (t.strat) set[t.strat] = 1; }); return Object.keys(set); })();
 
     main.innerHTML = '<div class="tp"><p><a href="#a/' + id + '">← ' + esc(a.name) + '</a></p><h1>' + (exitPos ? 'Exit position' : 'New order') + '</h1>' +
-      '<div class="form" id="t-mk"></div><div class="form" id="t-inst"></div><div id="t-quote"></div><div class="form" id="t-ord"></div><div id="t-sum"></div></div>';
+      '<div class="form" id="t-mk"></div><div class="form" id="t-inst"></div><div id="t-quote"></div><div id="t-chart"></div><div class="form" id="t-ord"></div><div id="t-sum"></div></div>';
 
     /* ---- market ---- */
     function drawMarket() {
@@ -225,7 +225,28 @@
       return { inst: i, side: T.side, qty: q, ot: T.ot, px: price, trg: T.trg, prod: T.prod, lev: i.m === 'PERP' ? T.lev : undefined, mpct: T.mpct == null ? undefined : T.mpct };
     }
     /* ---- summary ---- */
+    /* ---- chart (same library as Bar Replay) ---- */
+    let CH = null, chartKey = null;
+    function syncChart() {
+      if (!MP.tr.chart) return;
+      if (!CH) CH = MP.tr.chart.mount($('#t-chart', main), { onPick: function (k, v) {
+        v = roundPx(v);
+        if (k === 'stop') { T.stop = v; setField('#o-stop', v); }
+        else if (k === 'tgt') { T.tgt = v; setField('#o-tgt', v); }
+        else if (T.ot === 'SL' || T.ot === 'SLM') { T.trg = v; setField('#o-trg', v); }
+        else { if (T.ot === 'MKT') T.ot = 'LMT'; T.px = v; T.pxTouched = true; drawOrder(); }
+        U.toast((k === 'stop' ? 'Stop loss' : k === 'tgt' ? 'Target' : T.ot === 'LMT' ? 'Limit price' : 'Trigger') + ' set to ' + U.px(v));
+        update();
+      } });
+      const k = T.inst ? R.key(T.inst) : null;
+      if (k !== chartKey) { chartKey = k; CH.load(T.inst); }
+      if (!T.inst) return;
+      const stopOt = T.ot === 'SL' || T.ot === 'SLM';
+      CH.lines(exitPos ? { entry: exitPos.avg, entryLabel: 'Your entry', trg: stopOt ? T.trg : null }
+        : { entry: T.ot === 'SLM' ? null : T.px, entryLabel: T.ot === 'MKT' ? 'Fill' : 'Limit', trg: stopOt ? T.trg : null, stop: T.stop, tgt: T.tgt });
+    }
     function update() {
+      try { syncChart(); } catch (e) { /* the chart must never block an order */ }
       const box = $('#t-sum', main);
       const o = order();
       if (!o) { box.innerHTML = ''; return; }

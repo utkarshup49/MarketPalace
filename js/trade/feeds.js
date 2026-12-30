@@ -193,6 +193,46 @@ MP.tr = MP.tr || {};
       return out;
     });
   }
+  /* ---- candles for the order-screen chart ----
+     tf: 5m 15m 1h 4h 1d 1w. Resolves { bars: [{t,o,h,l,c,v}], note, noLines }. */
+  const YTF = { '5m': ['5m', '5d'], '15m': ['15m', '1mo'], '1h': ['60m', '6mo'], '4h': ['60m', '1y'], '1d': ['1d', '2y'], '1w': ['1wk', '10y'] };
+  function agg4h(bars) {
+    const out = [], H4 = 4 * 3600e3, IST_MS = 5.5 * 3600e3;
+    bars.forEach(function (b) {
+      const k = Math.floor((b.t + IST_MS) / H4), last = out[out.length - 1];
+      if (last && last.k === k) { last.h = Math.max(last.h, b.h); last.l = Math.min(last.l, b.l); last.c = b.c; last.v += b.v || 0; }
+      else out.push({ k: k, t: b.t, o: b.o, h: b.h, l: b.l, c: b.c, v: b.v || 0 });
+    });
+    return out;
+  }
+  function chart(inst, tf) {
+    if (inst.m === 'CRYPTO' || inst.m === 'PERP') {
+      const qs = '?symbol=' + inst.sym + '&interval=' + tf + '&limit=500';
+      const map = function (a) { return a.map(function (k) { return { t: k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[7] }; }); };
+      if (inst.m === 'CRYPTO') return cached('ch:' + inst.sym + tf, function () { return binance('/api/v3/klines' + qs); }, 30000).then(function (a) { return { bars: map(a), note: 'Binance spot, live' }; });
+      return cached('chp:' + inst.sym + tf, function () {
+        return getJSON(FAPI + '/fapi/v1/klines' + qs).then(function (a) { return { bars: map(a), note: 'Binance futures, live' }; }, function () {
+          return binance('/api/v3/klines' + qs).then(function (a) { return { bars: map(a), note: 'Binance SPOT candles (futures API not reachable)' }; });
+        });
+      }, 30000);
+    }
+    if (inst.m === 'MCX') return Promise.reject(new Error('No free MCX candles, so no chart here. Use your broker app\'s chart.'));
+    const sym = inst.m === 'NFO' ? undYahoo(inst.und) : yahooSym(inst);
+    const p = proxy(); if (!p) return Promise.reject(needProxy());
+    const y = YTF[tf] || YTF['15m'];
+    const get = cached('ych:' + sym + tf, function () { return getJSON(p + '/yahoo/chart?symbol=' + encodeURIComponent(sym) + '&interval=' + y[0] + '&range=' + y[1]); }, 60000).then(function (j) {
+      const r = j.chart && j.chart.result && j.chart.result[0];
+      if (!r || !r.timestamp) return [];
+      const q = r.indicators.quote[0], out = [];
+      r.timestamp.forEach(function (t, i) { if (q.open[i] != null && q.high[i] != null && q.close[i] != null) out.push({ t: t * 1000, o: q.open[i], h: q.high[i], l: q.low[i], c: q.close[i], v: q.volume ? q.volume[i] || 0 : 0 }); });
+      return tf === '4h' ? agg4h(out) : out;
+    });
+    return Promise.all([get, inst.m === 'CMDTY' ? fxFor(inst) : Promise.resolve(1)]).then(function (a) {
+      const fx = a[1], bars = fx === 1 ? a[0] : a[0].map(function (b) { return { t: b.t, o: b.o * fx, h: b.h * fx, l: b.l * fx, c: b.c * fx, v: b.v }; });
+      if (inst.m === 'NFO') return { bars: bars, noLines: true, note: 'Chart of the underlying ' + (R.INDEX[inst.und] ? R.INDEX[inst.und].name : inst.und) + ' (no free F&O candles). Your stop and target are in the contract\'s price, so they are not drawn here.' };
+      return { bars: bars, note: 'Yahoo Finance, delayed' + (inst.m === 'CMDTY' ? ', front-month future' + (fx !== 1 ? ' × USD/INR (today\'s rate)' : '') : '') };
+    });
+  }
   /* Price at an IST time on a date (the open of the candle starting then), for square-off. */
   function priceAt(inst, date, minutes) {
     const sym = inst.m === 'NFO' ? null : yahooSym(inst);
@@ -248,6 +288,6 @@ MP.tr = MP.tr || {};
     });
   }
 
-  MP.tr.feeds = { quote: quote, spark: spark, status: status, underlying: underlying, nseChain: nseChain, candles: candles, priceAt: priceAt, closeOn: closeOn,
+  MP.tr.feeds = { quote: quote, chart: chart, spark: spark, status: status, underlying: underlying, nseChain: nseChain, candles: candles, priceAt: priceAt, closeOn: closeOn,
     funding: funding, search: search, testProxy: testProxy, hasProxy: function () { return !!proxy(); }, clear: function () { Object.keys(cache).forEach(function (k) { delete cache[k]; }); } };
 })();
