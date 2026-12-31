@@ -7,16 +7,16 @@
   "decoy": 277,
   "failed-up": 155,
   "breakout-up": 197,
-  "sweep-high": 189
+  "sweep-high": 190
  },
  "nse-15m": {
-  "sweep-low": 368,
+  "sweep-low": 370,
   "failed-down": 233,
   "breakdown": 274,
-  "failed-up": 223,
-  "decoy": 373,
-  "breakout-up": 342,
-  "sweep-high": 387,
+  "failed-up": 225,
+  "decoy": 374,
+  "breakout-up": 343,
+  "sweep-high": 390,
   "chop": 45
  },
  "nse-1h": {
