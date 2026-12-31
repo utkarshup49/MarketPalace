@@ -1,22 +1,22 @@
 {
  "nse-5m": {
-  "failed-down": 163,
-  "breakdown": 166,
-  "sweep-low": 205,
-  "chop": 203,
-  "decoy": 272,
-  "failed-up": 154,
+  "failed-down": 168,
+  "breakdown": 168,
+  "sweep-low": 208,
+  "chop": 208,
+  "decoy": 277,
+  "failed-up": 155,
   "breakout-up": 197,
-  "sweep-high": 186
+  "sweep-high": 189
  },
  "nse-15m": {
-  "sweep-low": 358,
-  "failed-down": 224,
-  "breakdown": 267,
-  "failed-up": 219,
-  "decoy": 371,
-  "breakout-up": 341,
-  "sweep-high": 386,
+  "sweep-low": 368,
+  "failed-down": 233,
+  "breakdown": 274,
+  "failed-up": 223,
+  "decoy": 373,
+  "breakout-up": 342,
+  "sweep-high": 387,
   "chop": 45
  },
  "nse-1h": {
